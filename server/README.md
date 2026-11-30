@@ -6,7 +6,7 @@ Express + TypeScript API on Node's built-in `node:sqlite`. It holds the ticket w
 
 Use Node.js 24 (`nvm use` from the repo root), then `npm ci`. The built-in SQLite API may print an experimental warning. Resident and staff selection are demo-only, without authentication.
 
-The resident UI still uses localStorage; `dev:all` starts both services but does not connect their data. The simulated clock advances only through `POST /api/clock/advance`. Seeded tickets have no follow-ups until they transition.
+The resident UI uses the API through the Vite proxy; `dev:all` starts both services. The simulated clock advances only through `POST /api/clock/advance`. Seeded tickets have no follow-ups until they transition.
 
 ## Commands (run from the repo root)
 
