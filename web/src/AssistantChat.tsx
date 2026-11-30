@@ -78,7 +78,7 @@ export function AssistantChat({ residentId, onSaved, onBusyChange, disabled }: P
       if (!active.current) return;
       const partial = e instanceof ApiError ? e.partial : {};
       absorb(partial);
-      setError(e instanceof Error ? e.message : 'The assistant could not answer. Please retry.');
+      setError(e instanceof ApiError ? e.message : 'The connection failed before we could confirm the result. Check your requests before submitting again.');
       const saved = (partial.tickets?.length ?? 0) > 0;
       const decisionInvalid = e instanceof ApiError && e.code === 'INVALID_DECISION';
       if (decisionInvalid) setPending(null);
