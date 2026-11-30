@@ -57,7 +57,7 @@ Optional `"mode": "baseline"` uses the intake-only baseline (see Dev 4 below).
 ```
 
 - `reply.intent` is one of `clarify`, `propose_duplicate`, `ticket_created`, `duplicate_linked`, `escalated`, `info`, `out_of_scope`. `missing` lists `what` and/or `where` when the assistant is asking for them.
-- `proposedDuplicate` is set while a yes/no is waiting. Show "Yes, same issue" and "No, different issue" buttons and send the `decision`. Typed text doesn't answer it.
+- `proposedDuplicate` is set while a yes/no is waiting. Show "Yes, same issue" and "No, different issue" buttons and send the `decision`. Typed text doesn't answer it. If the request closes before the decision arrives, the server rejects the decision without claiming a link succeeded.
 - `tickets` holds the tickets created, linked or escalated in this turn, in their saved state. Refresh your list from them.
 - `toolCalls` is what the AI actually did, with plain-language explanations. Failed calls have `success: false`. The same records are on `GET /residents/:residentId/tickets/:id/tool-outcomes`.
 - `safetyNotice`: show it prominently whenever it's not null. The text is fixed, not written by the model:
@@ -72,7 +72,7 @@ Optional `"mode": "baseline"` uses the intake-only baseline (see Dev 4 below).
 | `NOT_FOUND` | 404 | Unknown resident |
 | `BUSY` | 409 | The last message for this chat is still being answered |
 | `INVALID_DECISION` | 409 | A decision about a ticket that wasn't proposed |
-| `AI_UNAVAILABLE` | 503 | No key, network error or provider error. Saved data is unchanged; retry with the same `conversationId`. |
+| `AI_UNAVAILABLE` | 503 | No key, network error or provider error. Anything already saved stays saved and is included in the error response; retry with the same `conversationId`. |
 | `AI_INCOMPLETE` | 503 | The model didn't finish within 8 calls. Anything already saved stays saved. |
 
 Chats are kept in server memory and cleared by `POST /api/demo/reset`. A restart or an unknown `conversationId` starts a new chat; tickets and history are in SQLite and are not affected.
@@ -83,7 +83,7 @@ Chats are kept in server memory and cleared by `POST /api/demo/reset`. A restart
 |---|---|---|
 | `get_resident_tickets` | `listTicketsForResidentView` | Ranks open tickets by word overlap with `query` |
 | `create_ticket` | `createTicket` with actor `ai` | Blocked while a duplicate question is open; blocks the same issue twice in one chat |
-| `link_confirmed_duplicate` | `linkDuplicate` | Only works for the ticket the resident just pressed "Yes" on; stores the resident's own words |
+| `link_confirmed_duplicate` | `linkDuplicate` | Only works for the ticket the resident just pressed "Yes" on; stores the resident's issue description and clarification answers |
 | `schedule_follow_up` | `scheduleFollowUp` | |
 | `send_simulated_follow_up` | `sendSimulatedFollowUp` | |
 | `route_to_manager` | `routeToManager` | |
@@ -98,7 +98,7 @@ These run in code, so they work even when the model doesn't follow instructions:
 
 - **Failures stay failures.** A reply sent in the same batch as a failed tool call is thrown away, and the model answers again with the failure in view.
 - **Resident's "Yes" is honored.** If the resident confirms a duplicate and the model doesn't link it, the coordinator links it.
-- **Hazards always escalate.** A keyword check (gas, carbon monoxide, fire or smoke, sparks or exposed wires, flooding, ceiling collapse) runs before the model. If a hazard ticket is filed but not escalated as urgent, the coordinator escalates it.
+- **Hazards always escalate.** A keyword check (gas, carbon monoxide, fire or smoke, sparks or exposed wires, flooding, ceiling collapse) runs before the model. Hazard context survives clarification. If a hazard ticket is filed or a duplicate linked but not escalated as urgent, the coordinator escalates it, including when the provider fails after saving.
 - **No hidden reasoning.** Only the `reply_to_resident` message (or plain text, if the model skips that tool) is shown. Hidden reasoning is never sent.
 
 ## For Dev 4: baseline and evaluation

@@ -17,6 +17,8 @@ export interface Conversation {
   mode: AssistantMode;
   // Only resident text and the assistant's resident-facing replies. Tool traffic is not replayed.
   history: ChatTurn[];
+  // Resident-authored issue details retained across clarification and retry turns.
+  reportParts: string[];
   pendingDuplicate: PendingDuplicate | null;
   // Set only by the resident pressing "Yes, same issue" for this turn. The link tool requires it.
   confirmedDuplicate: PendingDuplicate | null;
@@ -36,7 +38,7 @@ export class ConversationStore {
     const existing = id ? this.items.get(id) : undefined;
     if (existing && existing.residentId === residentId && existing.mode === mode) return existing;
     const created: Conversation = {
-      id: randomUUID(), residentId, mode, history: [], pendingDuplicate: null, confirmedDuplicate: null,
+      id: randomUUID(), residentId, mode, history: [], reportParts: [], pendingDuplicate: null, confirmedDuplicate: null,
       rejectedDuplicateIds: new Set(), createdTicketIds: [], linkedTicketIds: [], busy: false,
     };
     this.items.set(created.id, created);

@@ -55,7 +55,7 @@ export class AssistantError extends Error {
 }
 
 const UNAVAILABLE_MESSAGE =
-  'The assistant is unavailable right now. Your saved requests are unchanged. Please try again in a moment.';
+  'The assistant is unavailable right now. Anything already saved stays saved. Please try again in a moment.';
 
 interface TurnState {
   ctx: ToolContext;
@@ -124,6 +124,13 @@ export async function runTurn(db: DB, model: ModelClient | null, store: Conversa
     const pending = convo.pendingDuplicate;
     if (!pending || pending.ticketId !== decision.ticketId)
       throw new AssistantError('INVALID_DECISION', `There is no open duplicate question about ${decision.ticketId}.`);
+    if (!openTicket(db, residentId, pending.ticketId)) {
+      convo.pendingDuplicate = null;
+      convo.confirmedDuplicate = null;
+      throw new AssistantError('INVALID_DECISION', 'That request is now closed. Your report was not linked. Please send the issue again.', {
+        conversationId: convo.id, safetyNotice: null, hazards: [], tickets: [], toolCalls: [],
+      });
+    }
     reportText = pending.reportText;
     if (decision.type === 'confirm_duplicate') {
       convo.confirmedDuplicate = pending;
@@ -136,6 +143,13 @@ export async function runTurn(db: DB, model: ModelClient | null, store: Conversa
     if (typed) residentText += `\n${typed}`;
   }
 
+  if (!decision && typed) {
+    const parts = convo.reportParts.at(-1) === typed ? convo.reportParts : [...convo.reportParts, typed];
+    if (parts.join('\n').length > 2000)
+      throw new AssistantError('INVALID_INPUT', 'The combined issue description is too long. Start a new chat with a shorter report.');
+    convo.reportParts = parts;
+    reportText = parts.join('\n');
+  }
   const hazards = detectHazards(`${reportText}\n${typed}`);
   const state: TurnState = {
     ctx: { db, residentId, conversation: convo },
@@ -145,6 +159,19 @@ export async function runTurn(db: DB, model: ModelClient | null, store: Conversa
   };
   const urgentRouted = () =>
     state.toolCalls.some(c => c.name === TOOL_NAMES.routeToManager && c.success && (c.args as { urgent?: boolean }).urgent === true);
+  // Run even when the provider fails after saving. Escalate each affected open
+  // request, including a confirmed duplicate, without depending on model text.
+  const ensureUrgentEscalations = () => {
+    if (mode !== 'coordinator' || !hazards.length) return;
+    for (const ticket of [...state.tickets.values()]) {
+      const wasFiledOrLinked = state.toolCalls.some(c => c.success && c.ticketId === ticket.id
+        && (c.name === TOOL_NAMES.createTicket || c.name === TOOL_NAMES.linkConfirmedDuplicate));
+      const routed = state.toolCalls.some(c => c.success && c.ticketId === ticket.id
+        && c.name === TOOL_NAMES.routeToManager && (c.args as { urgent?: boolean }).urgent === true);
+      if (wasFiledOrLinked && !isTerminal(ticket.status) && !routed)
+        runTool(state, TOOL_NAMES.routeToManager, { ticketId: ticket.id, urgent: true, reason: `Possible urgent hazard: ${hazards.join(', ')}.` });
+    }
+  };
   const safetyNotice = () => (urgentRouted() ? URGENT_HAZARD_MESSAGE : hazards.length ? HAZARD_NOT_ROUTED_MESSAGE : null);
   const partial = () => ({
     conversationId: convo.id,
@@ -175,6 +202,7 @@ export async function runTurn(db: DB, model: ModelClient | null, store: Conversa
         content = (await model.complete({ system, tools, messages })).content;
       } catch (err) {
         console.error('Model call failed', err);
+        ensureUrgentEscalations();
         throw new AssistantError('AI_UNAVAILABLE', UNAVAILABLE_MESSAGE, partial());
       }
       messages.push({ role: 'assistant', content });
@@ -215,12 +243,12 @@ export async function runTurn(db: DB, model: ModelClient | null, store: Conversa
       const linked = runTool(state, TOOL_NAMES.linkConfirmedDuplicate, { ticketId: convo.confirmedDuplicate.ticketId, reportText: convo.confirmedDuplicate.reportText });
       if (linked.record.success)
         reply = { message: `Thanks. I added this to your existing request ${linked.record.ticketId} instead of opening a new one.`, intent: 'duplicate_linked' };
+      else {
+        convo.pendingDuplicate = null;
+        reply = { message: `Your report was not linked. ${linked.record.explanation}`, intent: 'info' };
+      }
     }
-    if (mode === 'coordinator' && hazards.length) {
-      const target = [...state.tickets.values()].find(t => !isTerminal(t.status) && convo.createdTicketIds.includes(t.id));
-      if (!urgentRouted() && target)
-        runTool(state, TOOL_NAMES.routeToManager, { ticketId: target.id, urgent: true, reason: `Possible urgent hazard: ${hazards.join(', ')}.` });
-    }
+    ensureUrgentEscalations();
 
     if (!reply) throw new AssistantError('AI_INCOMPLETE', "The assistant couldn't finish that. Anything already saved stays saved. Please try again.", partial());
 
@@ -232,6 +260,9 @@ export async function runTurn(db: DB, model: ModelClient | null, store: Conversa
 
     // Refresh tickets so the interface gets their final saved state for this turn.
     const tickets = [...state.tickets.keys()].map(id => getResidentTicket(db, residentId, id));
+
+    if (state.toolCalls.some(c => c.success && (c.name === TOOL_NAMES.createTicket || c.name === TOOL_NAMES.linkConfirmedDuplicate))
+      || reply.intent === 'out_of_scope') convo.reportParts = [];
 
     convo.history = trimHistory([
       ...convo.history,
