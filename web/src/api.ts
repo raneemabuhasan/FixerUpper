@@ -1,4 +1,12 @@
 import type { Ticket } from '../../shared/types';
+import type { AssistantInput, AssistantPartial, AssistantStatus, AssistantTurn } from '../../shared/assistant';
+
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number, readonly code: string | null, readonly partial: Partial<AssistantPartial> = {}) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
 
 // Synthetic demo identities. The server validates resident scope on every request.
 export const residents = [{ id: 'mina', name: 'Mina', unit: '204' }, { id: 'alex', name: 'Alex', unit: '108' }];
@@ -16,7 +24,10 @@ async function request<T>(path: string, body?: unknown): Promise<T> {
   if (!response.ok) {
     const error = data && typeof data === 'object' && 'error' in data ? data.error : null;
     const message = error && typeof error === 'object' && 'message' in error && typeof error.message === 'string' ? error.message : null;
-    throw new Error(message ?? `Maintenance services returned an error (${response.status}). Please retry.`);
+    const code = error && typeof error === 'object' && 'code' in error && typeof error.code === 'string' ? error.code : null;
+    // Assistant failures can contain work already saved before a provider outage.
+    const partial = data && typeof data === 'object' ? data as Partial<AssistantPartial> : {};
+    throw new ApiError(message ?? `Maintenance services returned an error (${response.status}). Please retry.`, response.status, code, partial);
   }
   if (data === null) throw new Error('Maintenance services returned an invalid response. Please retry.');
   return data as T;
@@ -27,6 +38,12 @@ function ticketsPath(residentId: string, id?: string): string {
 }
 
 export const api = {
+  assistantStatus() {
+    return request<AssistantStatus>('/assistant/status');
+  },
+  assistantMessage(residentId: string, input: AssistantInput) {
+    return request<AssistantTurn>(`/residents/${encodeURIComponent(residentId)}/assistant/messages`, input);
+  },
   list(residentId: string) {
     return request<Ticket[]>(ticketsPath(residentId));
   },

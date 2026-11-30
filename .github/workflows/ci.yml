@@ -3,7 +3,7 @@ on:
   push:
     branches: [main, backend]
   pull_request:
-    branches: [main]
+    branches: [main, developer-3-ai-coordinator]
 permissions:
   contents: read
 jobs:

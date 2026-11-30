@@ -1,3 +1,4 @@
+import type { AssistantTurn } from '../../../shared/assistant.ts';
 // Runs one chat turn: resident message in, model and tool calls, one structured reply out.
 // Human decisions (duplicate yes/no) come from interface buttons and are never inferred by the model.
 import type { DB } from '../db/connection.ts';
@@ -10,7 +11,7 @@ import { trimHistory, type AssistantMode, type Conversation, type ConversationSt
 import { HAZARD_NOT_ROUTED_MESSAGE, detectHazards } from './hazards.ts';
 import type { AssistantBlock, ChatTurn, ModelClient, UserBlock } from './model.ts';
 import {
-  BASELINE_PROMPT, COORDINATOR_PROMPT, REPLY_TOOL_DESCRIPTION, REPLY_TOOL_NAME, replySchema, type ModelReply, type ReplyIntent,
+  BASELINE_PROMPT, COORDINATOR_PROMPT, REPLY_TOOL_DESCRIPTION, REPLY_TOOL_NAME, replySchema, type ModelReply,
 } from './prompts.ts';
 import {
   ACTION_TOOLS, BASELINE_TOOLS, TOOL_NAMES, executeTool, toToolSpec, type AiTool, type ToolCallRecord, type ToolContext,
@@ -27,17 +28,9 @@ export interface TurnInput {
   decision?: Decision;
 }
 
-export interface TurnResult {
-  conversationId: string;
-  mode: AssistantMode;
-  model: string;
-  reply: { message: string; intent: ReplyIntent; missing: ('what' | 'where')[] };
-  proposedDuplicate: { ticketId: string; title: string; status: string; location: string } | null;
-  safetyNotice: string | null;
-  hazards: string[];
-  // Tickets created, linked or escalated this turn, in their saved state.
+// Extending the browser contract makes server/client drift a type error.
+export interface TurnResult extends AssistantTurn {
   tickets: TicketView[];
-  toolCalls: ToolCallRecord[];
 }
 
 export type AssistantErrorCode = 'AI_UNAVAILABLE' | 'AI_INCOMPLETE' | 'BUSY' | 'INVALID_DECISION' | 'INVALID_INPUT';
