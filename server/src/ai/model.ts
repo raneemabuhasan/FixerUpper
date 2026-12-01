@@ -90,14 +90,125 @@ export class AnthropicModel implements ModelClient {
   }
 }
 
-// Returns null when no key is set, so the server still starts and the assistant reports itself unavailable.
-// OPENROUTER_API_KEY wins if both are set. An OpenRouter key (sk-or-...) pasted into ANTHROPIC_API_KEY also works.
-export function createModelFromEnv(env: NodeJS.ProcessEnv = process.env): AnthropicModel | null {
-  const model = env.RESOLVE_AI_MODEL?.trim() || undefined;
+export const FALLBACK_MODELS: Record<Provider, string> = {
+  anthropic: 'claude-haiku-5-5',
+  openrouter: 'anthropic/claude-haiku-5.5',
+};
+export const DEFAULT_SWITCH_BELOW_USD = 10;
+
+export interface KeyStatus {
+  usageUsd: number;
+  // Null when the key has no spending cap of its own.
+  remainingUsd: number | null;
+}
+
+// Reads the OpenRouter key's spend and remaining budget.
+export async function openRouterKeyStatus(apiKey: string, fetchFn: typeof fetch = fetch): Promise<KeyStatus> {
+  const res = await fetchFn('https://openrouter.ai/api/v1/key', { headers: { Authorization: `Bearer ${apiKey}` } });
+  if (!res.ok) throw new Error(`OpenRouter key check failed with HTTP ${res.status}`);
+  const body = (await res.json()) as { data?: { usage?: number; limit_remaining?: number | null } };
+  return { usageUsd: body.data?.usage ?? 0, remainingUsd: body.data?.limit_remaining ?? null };
+}
+
+function statusOf(err: unknown): number | undefined {
+  const cause = err instanceof AiUnavailableError ? err.cause : err;
+  const status = (cause as { status?: unknown } | null)?.status;
+  return typeof status === 'number' ? status : undefined;
+}
+
+// Uses the main model until the key's remaining budget drops below a threshold, then the cheaper one.
+// Also retries a failed call once on the cheaper model, except for bad keys, where both would fail.
+export class FallbackModel implements ModelClient {
+  private cheapMode = false;
+  private lastUsed: ModelClient;
+  private checkedAt = Number.NEGATIVE_INFINITY;
+  // Why the cheaper model is in use, for logs and the status endpoint.
+  reason: string | null = null;
+
+  constructor(
+    readonly primary: ModelClient,
+    readonly fallback: ModelClient,
+    private readonly opts: {
+      remainingUsd?: () => Promise<number | null>;
+      switchBelowUsd?: number;
+      checkEveryMs?: number;
+      now?: () => number;
+    } = {},
+  ) {
+    this.lastUsed = primary;
+  }
+
+  get name(): string {
+    return this.cheapMode ? this.fallback.name : this.lastUsed.name;
+  }
+
+  get usingFallback(): boolean {
+    return this.cheapMode;
+  }
+
+  private async checkBudget(): Promise<void> {
+    const { remainingUsd, switchBelowUsd, checkEveryMs = 60_000, now = Date.now } = this.opts;
+    if (!remainingUsd || switchBelowUsd === undefined || now() - this.checkedAt < checkEveryMs) return;
+    this.checkedAt = now();
+    try {
+      const remaining = await remainingUsd();
+      const wasCheap = this.cheapMode;
+      this.cheapMode = remaining !== null && remaining < switchBelowUsd;
+      this.reason = this.cheapMode ? `Budget left ($${remaining!.toFixed(2)}) is under $${switchBelowUsd}.` : null;
+      if (this.cheapMode !== wasCheap)
+        console.warn(this.cheapMode ? `${this.reason} Switching to ${this.fallback.name}.` : `Budget restored. Back to ${this.primary.name}.`);
+    } catch (err) {
+      // A failed budget check never blocks the resident. Keep the current model and try again later.
+      console.warn(`Could not check the AI budget (${err instanceof Error ? err.message : String(err)}); keeping the current model.`);
+    }
+  }
+
+  async complete(request: ModelRequest): Promise<ModelResponse> {
+    await this.checkBudget();
+    if (this.cheapMode) {
+      this.lastUsed = this.fallback;
+      return this.fallback.complete(request);
+    }
+    try {
+      this.lastUsed = this.primary;
+      return await this.primary.complete(request);
+    } catch (err) {
+      const status = statusOf(err);
+      if (status === 401 || status === 403) throw err;
+      console.warn(`${this.primary.name} failed${status ? ` (HTTP ${status})` : ''}; retrying once with ${this.fallback.name}.`);
+      this.lastUsed = this.fallback;
+      return this.fallback.complete(request);
+    }
+  }
+}
+
+function keyFromEnv(env: NodeJS.ProcessEnv): { apiKey: string; provider: Provider } | null {
   const openRouterKey = env.OPENROUTER_API_KEY?.trim();
   const anthropicKey = env.ANTHROPIC_API_KEY?.trim();
-  if (openRouterKey) return new AnthropicModel({ apiKey: openRouterKey, model, provider: 'openrouter' });
-  if (anthropicKey?.startsWith('sk-or-')) return new AnthropicModel({ apiKey: anthropicKey, model, provider: 'openrouter' });
-  if (anthropicKey) return new AnthropicModel({ apiKey: anthropicKey, model });
+  if (openRouterKey) return { apiKey: openRouterKey, provider: 'openrouter' };
+  if (anthropicKey?.startsWith('sk-or-')) return { apiKey: anthropicKey, provider: 'openrouter' };
+  if (anthropicKey) return { apiKey: anthropicKey, provider: 'anthropic' };
   return null;
+}
+
+// Returns null when no key is set, so the server still starts and the assistant reports itself unavailable.
+// OPENROUTER_API_KEY wins if both are set. An OpenRouter key (sk-or-...) pasted into ANTHROPIC_API_KEY also works.
+// RESOLVE_AI_FALLBACK_MODEL picks the cheaper model ("off" disables it). For OpenRouter keys,
+// RESOLVE_AI_SWITCH_BELOW_USD sets when to switch to it based on the key's remaining budget (default $10).
+export function createModelFromEnv(env: NodeJS.ProcessEnv = process.env, fetchFn?: typeof fetch): ModelClient | null {
+  const key = keyFromEnv(env);
+  if (!key) return null;
+  const primary = new AnthropicModel({ ...key, model: env.RESOLVE_AI_MODEL?.trim() || undefined, fetch: fetchFn });
+
+  const fallbackName = env.RESOLVE_AI_FALLBACK_MODEL?.trim() || FALLBACK_MODELS[key.provider];
+  if (fallbackName.toLowerCase() === 'off' || fallbackName === primary.name) return primary;
+  const fallback = new AnthropicModel({ ...key, model: fallbackName, fetch: fetchFn });
+
+  if (key.provider !== 'openrouter') return new FallbackModel(primary, fallback);
+  const raw = env.RESOLVE_AI_SWITCH_BELOW_USD?.trim();
+  const switchBelowUsd = raw && Number.isFinite(Number(raw)) ? Number(raw) : DEFAULT_SWITCH_BELOW_USD;
+  return new FallbackModel(primary, fallback, {
+    switchBelowUsd,
+    remainingUsd: async () => (await openRouterKeyStatus(key.apiKey, fetchFn)).remainingUsd,
+  });
 }
