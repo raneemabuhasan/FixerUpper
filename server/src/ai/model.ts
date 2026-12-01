@@ -46,16 +46,29 @@ export class AiUnavailableError extends Error {
 }
 
 export const DEFAULT_MODEL = 'claude-sonnet-5-5';
+// OpenRouter serves Anthropic models through an Anthropic-compatible Messages endpoint.
+export const OPENROUTER_BASE_URL = 'https://openrouter.ai/api';
+export const OPENROUTER_DEFAULT_MODEL = 'anthropic/claude-sonnet-5.5';
+
+export type Provider = 'anthropic' | 'openrouter';
 
 export class AnthropicModel implements ModelClient {
   readonly name: string;
+  readonly provider: Provider;
   private readonly client: Anthropic;
 
-  constructor(opts: { apiKey: string; model?: string; timeoutMs?: number }) {
-    this.name = opts.model ?? DEFAULT_MODEL;
-    this.client = new Anthropic({ apiKey: opts.apiKey, timeout: opts.timeoutMs ?? 30_000, maxRetries: 1 });
+  constructor(opts: { apiKey: string; model?: string; timeoutMs?: number; provider?: Provider; fetch?: typeof fetch }) {
+    this.provider = opts.provider ?? 'anthropic';
+    const common = { timeout: opts.timeoutMs ?? 30_000, maxRetries: 1, ...(opts.fetch ? { fetch: opts.fetch } : {}) };
+    if (this.provider === 'openrouter') {
+      this.name = opts.model ?? OPENROUTER_DEFAULT_MODEL;
+      // OpenRouter expects the key as a Bearer token, not Anthropic's x-api-key header.
+      this.client = new Anthropic({ ...common, apiKey: null, authToken: opts.apiKey, baseURL: OPENROUTER_BASE_URL });
+    } else {
+      this.name = opts.model ?? DEFAULT_MODEL;
+      this.client = new Anthropic({ ...common, apiKey: opts.apiKey });
+    }
   }
-
   async complete(request: ModelRequest): Promise<ModelResponse> {
     try {
       const res = await this.client.messages.create({
@@ -78,8 +91,13 @@ export class AnthropicModel implements ModelClient {
 }
 
 // Returns null when no key is set, so the server still starts and the assistant reports itself unavailable.
-export function createModelFromEnv(env: NodeJS.ProcessEnv = process.env): ModelClient | null {
-  const apiKey = env.ANTHROPIC_API_KEY?.trim();
-  if (!apiKey) return null;
-  return new AnthropicModel({ apiKey, model: env.RESOLVE_AI_MODEL?.trim() || DEFAULT_MODEL });
+// OPENROUTER_API_KEY wins if both are set. An OpenRouter key (sk-or-...) pasted into ANTHROPIC_API_KEY also works.
+export function createModelFromEnv(env: NodeJS.ProcessEnv = process.env): AnthropicModel | null {
+  const model = env.RESOLVE_AI_MODEL?.trim() || undefined;
+  const openRouterKey = env.OPENROUTER_API_KEY?.trim();
+  const anthropicKey = env.ANTHROPIC_API_KEY?.trim();
+  if (openRouterKey) return new AnthropicModel({ apiKey: openRouterKey, model, provider: 'openrouter' });
+  if (anthropicKey?.startsWith('sk-or-')) return new AnthropicModel({ apiKey: anthropicKey, model, provider: 'openrouter' });
+  if (anthropicKey) return new AnthropicModel({ apiKey: anthropicKey, model });
+  return null;
 }

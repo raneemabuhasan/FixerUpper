@@ -6,12 +6,18 @@ The model reads the resident's message, asks for missing details, checks for dup
 
 ## Setup
 
-1. Create a `.env` file in the repo root (it is gitignored, so the key never gets committed):
+1. Create a `.env` file in the repo root (it is gitignored, so the key never gets committed). Use one of:
    ```
-   ANTHROPIC_API_KEY=your-key-here
-   # Optional. Default: claude-sonnet-5-5
-   RESOLVE_AI_MODEL=claude-sonnet-5-5
+   # OpenRouter key (sk-or-...). Default model: anthropic/claude-sonnet-5.5
+   OPENROUTER_API_KEY=your-openrouter-key
+
+   # Or an Anthropic key. Default model: claude-sonnet-5-5
+   ANTHROPIC_API_KEY=your-anthropic-key
+
+   # Optional: override the model, using the provider's model ID
+   RESOLVE_AI_MODEL=anthropic/claude-sonnet-5.5
    ```
+   OpenRouter wins if both keys are set. OpenRouter is called through its Anthropic-compatible Messages endpoint, so the coordinator code is the same for both.
 2. `npm run dev:all`, then check `GET /api/assistant/status` returns `{ "available": true }`.
 
 Without a key the server still runs. The assistant returns `AI_UNAVAILABLE` and the rest of the app works.
