@@ -65,6 +65,7 @@ Optional `"mode": "baseline"` uses the intake-only baseline (see Dev 4 below).
   "safetyNotice": null,
   "hazards": [],
   "tickets": [],
+  "selfHelp": [{ "id": "dripping-faucet", "title": "Dripping faucet", "steps": ["…"], "stopIf": "…", "getHelp": ["…"] }],
   "toolCalls": [
     { "name": "get_resident_tickets", "args": { "query": "kitchen faucet dripping" }, "success": true,
       "explanation": "Found 3 request(s). Closest match: RES-101 (Kitchen faucet dripping).", "ticketId": null }
@@ -75,6 +76,7 @@ Optional `"mode": "baseline"` uses the intake-only baseline (see Dev 4 below).
 - `reply.intent` is one of `clarify`, `propose_duplicate`, `ticket_created`, `duplicate_linked`, `escalated`, `info`, `out_of_scope`. `missing` lists `what` and/or `where` when the assistant is asking for them.
 - `proposedDuplicate` is set while a yes/no is waiting. Show "Yes, same issue" and "No, different issue" buttons and send the `decision`. Typed text doesn't answer it. If the request closes before the decision arrives, the server rejects the decision without claiming a link succeeded.
 - `tickets` holds the tickets created, linked or escalated in this turn, in their saved state. Refresh your list from them.
+- `selfHelp` holds the while-you-wait guides for this turn (see below). Empty when none apply.
 - `toolCalls` is what the AI actually did, with plain-language explanations. Failed calls have `success: false`. The same records are on `GET /residents/:residentId/tickets/:id/tool-outcomes`.
 - `safetyNotice`: show it prominently whenever it's not null. The text is fixed, not written by the model:
   - after a successful urgent escalation: Dev 2's "This may be an urgent hazard. A manager has been notified. …"
@@ -92,6 +94,17 @@ Optional `"mode": "baseline"` uses the intake-only baseline (see Dev 4 below).
 | `AI_INCOMPLETE` | 503 | The model didn't finish within 8 calls. Anything already saved stays saved. |
 
 Chats are kept in server memory and cleared by `POST /api/demo/reset`. A restart or an unknown `conversationId` starts a new chat; tickets and history are in SQLite and are not affected.
+
+## While-you-wait tips
+
+For common issues, each chat response can include `selfHelp`: up to two pre-written guides with safe things the resident can do until maintenance arrives. The chat shows them under "While you wait".
+
+- **Written by us, not the model.** The guides live in `server/src/ai/selfHelp.ts`. The server picks them by matching the issue text and the filed ticket. The model is told never to write repair steps itself.
+- **Guides:** dishwasher not draining, toilet clogged or running, dripping faucet, slow or clogged drain, water leak, sticking cabinet door, heat or AC not working. Each has steps, a "stop and tell us if" line, and where to get help, including 911 for emergencies.
+- **Only when it helps.** Tips appear while an issue is being reported (clarifying, duplicate question, ticket filed or linked). They never appear for hazards (only the fixed safety message shows), in baseline mode, or for replies like "it's fixed now".
+- **Safe steps only.** No chemicals, electrical, or gas work. A test checks this.
+
+To add a guide, add a rule to `RULES` in `selfHelp.ts` and a case to `server/test/self-help.test.ts`.
 
 ## Tools
 

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import type { AssistantDecision, AssistantInput, AssistantPartial, AssistantTurn } from '../../shared/assistant';
+import type { AssistantDecision, AssistantInput, AssistantPartial, AssistantTurn, SelfHelpGuide } from '../../shared/assistant';
 import { api, ApiError } from './api';
 
 interface ChatMessage { role: 'resident' | 'assistant'; text: string }
@@ -15,6 +15,7 @@ export function AssistantChat({ residentId, onSaved, onBusyChange, disabled }: P
   const [pending, setPending] = useState<AssistantTurn['proposedDuplicate']>(null);
   const [safety, setSafety] = useState<string | null>(null);
   const [outcomes, setOutcomes] = useState<AssistantPartial['toolCalls']>([]);
+  const [guides, setGuides] = useState<SelfHelpGuide[]>([]);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState<AssistantInput | null>(null);
   const [busy, setBusy] = useState(false);
@@ -46,6 +47,7 @@ export function AssistantChat({ residentId, onSaved, onBusyChange, disabled }: P
       if (conversationId && partial.conversationId !== conversationId) {
         setMessages([]);
         setPending(null);
+        setGuides([]);
       }
       setConversationId(partial.conversationId);
     }
@@ -72,6 +74,12 @@ export function AssistantChat({ residentId, onSaved, onBusyChange, disabled }: P
       const restarted = conversationId && result.conversationId !== conversationId;
       absorb(result);
       setPending(result.proposedDuplicate);
+      // Each guide shows once per chat; a replaced conversation starts with none.
+      const fresh = result.selfHelp ?? [];
+      setGuides(previous => {
+        const kept = restarted ? [] : previous;
+        return [...kept, ...fresh.filter(guide => !kept.some(g => g.id === guide.id))];
+      });
       setMessages(previous => [...(restarted ? [] : previous), { role: 'assistant', text: result.reply.message }]);
       await onSaved();
     } catch (e) {
@@ -99,7 +107,7 @@ export function AssistantChat({ residentId, onSaved, onBusyChange, disabled }: P
   function startOver() {
     if (busy) return;
     setMessages([]); setConversationId(undefined); setPending(null);
-    setSafety(null); setOutcomes([]); setError(''); setRetry(null); setText('');
+    setSafety(null); setOutcomes([]); setGuides([]); setError(''); setRetry(null); setText('');
     checkAvailability();
   }
 
@@ -122,6 +130,16 @@ export function AssistantChat({ residentId, onSaved, onBusyChange, disabled }: P
       <div ref={end} />
     </div>
     {safety && <div role="alert" className="notice assistant-safety">{safety}</div>}
+    {!safety && guides.length > 0 && <section className="assistant-self-help" aria-labelledby="self-help-heading">
+      <h3 id="self-help-heading">While you wait</h3>
+      <p className="muted">General tips, not a repair. Maintenance still handles your request.</p>
+      {guides.map((guide, index) => <details key={guide.id} open={index === guides.length - 1}>
+        <summary>{guide.title}</summary>
+        <ol>{guide.steps.map(step => <li key={step}>{step}</li>)}</ol>
+        <p><strong>Stop and tell us if:</strong> {guide.stopIf}</p>
+        <ul className="muted">{guide.getHelp.map(line => <li key={line}>{line}</li>)}</ul>
+      </details>)}
+    </section>}
     {outcomes.length > 0 && <details className="assistant-outcomes">
       <summary>Request updates</summary>
       <ul>{outcomes.map((outcome, index) => <li key={index}>{outcome.success ? 'Completed: ' : 'Failed: '}{outcome.explanation}</li>)}</ul>
