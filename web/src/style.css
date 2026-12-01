@@ -731,11 +731,7 @@ aside span {
   font-size: 14px;
 }
 
-.intake {
-  max-width: 760px;
-}
-
-.bubble, .notice {
+.notice {
   background: #eef3ff;
   border-radius: 12px;
   padding: 20px;
@@ -749,10 +745,6 @@ aside span {
 .empty {
   color: #8993a3;
   padding: 30px;
-}
-
-.intake>button {
-  margin-top: 15px;
 }
 
 @keyframes arrive {
@@ -954,7 +946,7 @@ aside span {
   color: #fff;
 }
 
-.workspace[data-theme='dark'] :is(.notice, .bubble, .secondary) {
+.workspace[data-theme='dark'] :is(.notice, .secondary) {
   background: #243650;
   color: #e4eaf3;
 }
@@ -1827,13 +1819,50 @@ aside span {
   .activity-timeline-chevron { transition: none; }
 }
 
-.assistant-chat { margin-bottom: 1.5rem; }
-.assistant-messages { max-height: 24rem; overflow-y: auto; }
-.assistant-message { padding: .75rem 1rem; margin: .75rem 0; border-left: 3px solid currentColor; }
-.assistant-message.resident { margin-left: 1.5rem; }
+.assistant-messages { overflow-y: auto; }
 .assistant-message p { white-space: pre-wrap; overflow-wrap: anywhere; }
-.assistant-chat textarea { width: 100%; min-height: 6rem; margin: .5rem 0 1rem; }
 .assistant-chat .notice { margin: 1rem 0; }
 .assistant-outcomes { margin: 1rem 0; }
 .assistant-outcomes li { margin: .5rem 0; overflow-wrap: anywhere; }
 .assistant-safety { font-weight: 600; }
+
+/* Chat-first request intake. */
+.assistant-chat { width: min(100%, 680px); margin: 0 auto 1.5rem; }
+.assistant-chat.is-empty { padding-top: clamp(3rem, 14vh, 10rem); }
+.assistant-chat.is-empty .card-heading { justify-content: center; text-align: center; }
+.assistant-chat.is-empty > .muted { text-align: center; margin-bottom: 2rem; }
+.assistant-chat h1 { font-size: clamp(1.8rem, 4vw, 2.7rem); font-weight: 500; }
+.assistant-chat .assistant-messages { max-height: 55vh; display: flex; flex-direction: column; padding: .5rem; }
+.assistant-chat .assistant-message { border: 0; border-radius: 20px; background: #eef0f3; color: #242936; max-width: 82%; align-self: flex-start; margin: 1rem 0 0; padding: .85rem 1.1rem; }
+.assistant-chat .assistant-message.resident { align-self: flex-end; background: #355ed5; color: white; }
+.assistant-message strong { font-size: .75rem; opacity: .8; }
+.assistant-message p { margin: .3rem 0 0; }
+.assistant-chat .assistant-message.grouped { margin-top: .25rem; border-top-left-radius: 6px; }
+.assistant-chat .assistant-message.continues { border-bottom-left-radius: 6px; }
+.assistant-chat .resident.grouped { border-top-left-radius: 20px; border-top-right-radius: 6px; }
+.assistant-chat .resident.continues { border-bottom-left-radius: 20px; border-bottom-right-radius: 6px; }
+.chat-composer { display: flex; align-items: flex-end; gap: .75rem; padding: .75rem; border: 1px solid #9aa1ad; border-radius: 28px; margin-top: 1rem; background: var(--card-bg, #fff); }
+.chat-composer label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.assistant-chat .chat-composer textarea { min-height: 48px; max-height: 180px; margin: 0; border: 0; background: transparent; resize: none; flex: 1; min-width: 0; }
+.chat-composer button { border-radius: 22px; }
+.has-messages .chat-composer { position: sticky; bottom: 1rem; }
+.workspace[data-theme='dark'] .chat-composer { background: #25282e; }
+.workspace[data-theme='dark'] .assistant-message.assistant { background: #30343b; color: #f3f4f6; }
+@media (max-width: 600px) { .chat-composer { flex-wrap: wrap; } .chat-composer button { margin-left: auto; } .assistant-chat .assistant-message { max-width: 92%; } }
+
+.chat-composer .chat-send { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 38px; height: 38px; padding: 7px; border-radius: 50%; }
+
+.chat-composer .chat-send svg { width: 24px; height: 24px; flex-shrink: 0; }
+.assistant-chat .chat-composer { align-items: center; box-shadow: none; }
+.workspace .assistant-chat .chat-composer textarea { background: transparent; border: 0; box-shadow: none; outline: none; }
+.chat-composer:focus-within { border-color: #355ed5; }
+
+.chat-composer .chat-send,
+.chat-composer .chat-send:hover,
+.chat-composer .chat-send:active {
+  background: transparent;
+  color: inherit;
+  border: 0;
+  box-shadow: none;
+}
+.chat-composer .chat-send:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
