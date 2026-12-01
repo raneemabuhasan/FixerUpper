@@ -6,6 +6,7 @@ export interface AssistantDecision {
 }
 
 export interface AssistantInput {
+  demo?: boolean;
   conversationId?: string;
   text?: string;
   decision?: AssistantDecision;

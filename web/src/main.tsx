@@ -61,7 +61,7 @@ function Landing() {
       <h2>Your questions, answered.</h2>
       <details>
         <summary>How do I report an issue?</summary>
-        <p>Sign in to the resident demo, choose New request, and describe the issue. Add its location when prompted, then submit your request.</p>
+        <p>Sign in to the resident demo, choose New request, and describe the issue. Answer any follow-up questions, and the assistant will submit your request.</p>
       </details>
       <details>
         <summary>What if the repair didn’t work?</summary>
@@ -98,9 +98,6 @@ function Workspace() {
   const loadVersion = useRef(0);
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
-  const [description, setDescription] = useState('');
-  const [location, setLocation] = useState('');
-  const [stage, setStage] = useState(0);
   const path = window.location.pathname;
   async function load() {
     if (!residentId) return;
@@ -129,7 +126,6 @@ function Workspace() {
   if (!resident)
     return <Navigate to="/signin" />;
   const selected = tickets.find(t => t.id === id);
-  const matching = tickets.find(t => t.status !== 'resolved' && t.status !== 'cancelled' && /faucet|drip/i.test(description) && /faucet/i.test(t.title));
   async function act(fn: () => Promise<unknown>) {
     setBusy(true);
     setActionError('');
@@ -219,54 +215,7 @@ function Workspace() {
         {loading ?
           <p>Loading your workspace…</p>
           : path === '/app/new' ?
-            <>
-              <small>LET’S TAKE CARE OF IT</small>
-              <h1>What needs attention?</h1>
-              <p className="subtitle">Tell us a little about the issue. We’ll take it from there.</p>
-              <AssistantChat key={residentId} residentId={residentId!} onSaved={load} onBusyChange={setBusy} disabled={busy} />
-              <section className="card intake">
-                <span className="badge">Report with a form</span>
-                <p>Prefer to submit directly? Describe the issue below.</p>
-                <label>Describe your issue
-                  <textarea maxLength={2000} value={description} onChange={e => setDescription(e.target.value)} placeholder="The kitchen faucet keeps dripping…" />
-                </label>
-                {stage > 0 &&
-                  <>
-                    <p className="bubble">Where in your home is this happening?</p>
-                    <label>Location
-                      <input maxLength={200} value={location} onChange={e => setLocation(e.target.value)} placeholder="Kitchen sink" />
-                    </label>
-                  </>}
-                {stage === 2 && matching ?
-                  <div className="notice">
-                    <h3>Could this be your existing request?</h3>
-                    <p>
-                      {matching.title}
-                      ·
-                      {matching.id}</p>
-                    <button disabled={busy} onClick={() => act(async () => {
-                      await api.link(matching.id, residentId!, description);
-                      nav(`/app/requests/${matching.id}`);
-                    })}>Yes, link to this request</button>
-                    <button className="secondary" disabled={busy} onClick={() => act(async () => {
-                      const t = await api.create(residentId!, description, location);
-                      nav(`/app/requests/${t.id}`);
-                    })}>No, this is a separate issue</button>
-                  </div>
-                  :
-                  <button disabled={busy || !description.trim() || (stage > 0 && !location.trim())} onClick={() => {
-                    if (stage === 0)
-                      setStage(1);
-                    else if (matching)
-                      setStage(2);
-                    else
-                      act(async () => {
-                        const t = await api.create(residentId!, description, location);
-                        nav(`/app/requests/${t.id}`);
-                      });
-                  }}>
-                    {busy ? 'Submitting…' : stage === 0 ? 'Continue →' : 'Submit request →'}</button>}</section>
-            </>
+            <AssistantChat key={residentId} residentId={residentId!} onSaved={load} onBusyChange={setBusy} disabled={busy} />
             : id ? selected ?
               <>
                 <Link to="/app/requests">← All requests</Link>

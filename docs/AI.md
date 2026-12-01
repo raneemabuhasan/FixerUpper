@@ -114,8 +114,16 @@ These run in code, so they work even when the model doesn't follow instructions:
 
 ## Resident chat integration
 
-The Report issue screen checks `/api/assistant/status` and provides the conversation UI when available. The manual form remains available without a model. The browser sends only coordinator messages and explicit duplicate decisions; baseline mode remains an evaluation API option.
+The Report issue screen checks `/api/assistant/status` and provides the conversation UI when available. New requests use the assistant exclusively; without a model, the composer is disabled and an unavailable notice is shown. The browser sends only coordinator messages and explicit duplicate decisions; baseline mode remains an evaluation API option.
 
 Conversation state lives in the component and resets when leaving the intake screen, switching residents, signing out, or starting a new chat. A replacement conversation ID from a restarted/reset server clears the old transcript. The server never persists chat drafts.
 
 The browser displays fixed safety notices and tool outcomes, including partial work returned with errors, and refreshes tickets after every turn. Errors with saved ticket changes are not offered as a retry. A transport failure may have saved work: check requests before resubmitting. Repair approval/rejection remains on the request detail screen. Further chat visual design is intentionally separate.
+
+## Temporary scripted demo
+
+Without a configured model, choose **New request → Try scripted demo**. Enter an issue (at least three characters), then a location (2–200 characters). Scripted replies call the real coordinator and SQLite ticket tools: the resulting request is actually saved for maintenance review. Follow the saved-request link to track it. Use **New chat** for each issue; **Exit demo** returns to live assistant availability checks. No API key or provider calls are used.
+
+The demo is basic intake, not natural-language AI or duplicate matching. Existing live-AI duplicate checks and safety handling remain in the coordinator. Chats are held in memory, while saved tickets survive a restart. The existing demo reset clears demo conversations too.
+
+The existing message endpoint accepts optional `demo: true` to select the isolated demo conversation store and `DemoModel`. Omitting it preserves live-model behavior. To remove this temporary mode later, remove that selector/store, the demo provider and test, the shared flag, and the UI demo controls.

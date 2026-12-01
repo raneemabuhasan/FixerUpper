@@ -1,3 +1,4 @@
+import { DemoModel } from '../ai/demo-model.ts';
 import { Router } from 'express';
 import { z } from 'zod';
 import type { DB } from '../db/connection.ts';
@@ -8,6 +9,7 @@ import type { ModelClient } from '../ai/model.ts';
 
 const messageBody = z.object({
   conversationId: z.string().trim().max(64).optional(),
+  demo: z.boolean().optional(),
   mode: z.enum(['coordinator', 'baseline']).optional(),
   text: z.string().max(2000).optional(),
   decision: z.object({
@@ -26,6 +28,8 @@ const STATUS: Record<AssistantErrorCode, number> = {
 
 export function assistantRoutes(db: DB, model: ModelClient | null, store = new ConversationStore()) {
   const r = Router();
+  const demoStore = new ConversationStore();
+  const demoModel = new DemoModel();
 
   r.get('/assistant/status', (_req, res) => {
     res.json({ available: model !== null, model: model?.name ?? null });
@@ -35,7 +39,7 @@ export function assistantRoutes(db: DB, model: ModelClient | null, store = new C
     try {
       const { residentId } = params(req, 'residentId');
       const input = body(req, messageBody);
-      res.json(await runTurn(db, model, store, residentId, input));
+      res.json(await runTurn(db, input.demo ? demoModel : model, input.demo ? demoStore : store, residentId, input));
     } catch (err) {
       if (err instanceof AssistantError) {
         res.status(STATUS[err.code]).json({ error: { code: err.code, message: err.message }, ...(err.partial ?? {}) });
@@ -48,6 +52,7 @@ export function assistantRoutes(db: DB, model: ModelClient | null, store = new C
   // Runs before Dev 2's reset handler: chats about the old data shouldn't survive a reset.
   r.post('/demo/reset', (_req, _res, next) => {
     store.clear();
+    demoStore.clear();
     next();
   });
 

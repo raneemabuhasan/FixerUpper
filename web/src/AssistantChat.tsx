@@ -8,8 +8,10 @@ interface ChatMessage { role: 'resident' | 'assistant'; text: string }
 type Props = { residentId: string; onSaved: () => Promise<void>; onBusyChange: (busy: boolean) => void; disabled: boolean };
 
 export function AssistantChat({ residentId, onSaved, onBusyChange, disabled }: Props) {
+  const [demo, setDemo] = useState(false);
   const [available, setAvailable] = useState<boolean | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [savedTickets, setSavedTickets] = useState<AssistantPartial['tickets']>([]);
   const [text, setText] = useState('');
   const [conversationId, setConversationId] = useState<string>();
   const [pending, setPending] = useState<AssistantTurn['proposedDuplicate']>(null);
@@ -45,10 +47,13 @@ export function AssistantChat({ residentId, onSaved, onBusyChange, disabled }: P
     if (partial.conversationId) {
       if (conversationId && partial.conversationId !== conversationId) {
         setMessages([]);
+        setSavedTickets([]);
+        setSafety(null);
         setPending(null);
       }
       setConversationId(partial.conversationId);
     }
+    if (partial.tickets?.length) setSavedTickets(partial.tickets);
     if (partial.safetyNotice !== undefined) setSafety(partial.safetyNotice);
     setOutcomes(partial.toolCalls ?? []);
   }
@@ -66,7 +71,7 @@ export function AssistantChat({ residentId, onSaved, onBusyChange, disabled }: P
       setText('');
     }
     try {
-      const result = await api.assistantMessage(residentId, { ...input, conversationId });
+      const result = await api.assistantMessage(residentId, { ...input, conversationId, demo });
       if (!active.current) return;
       // A reset/restart replaces the conversation; do not present the old chat as its context.
       const restarted = conversationId && result.conversationId !== conversationId;
@@ -98,29 +103,32 @@ export function AssistantChat({ residentId, onSaved, onBusyChange, disabled }: P
 
   function startOver() {
     if (busy) return;
-    setMessages([]); setConversationId(undefined); setPending(null);
+    setSavedTickets([]); setMessages([]); setConversationId(undefined); setPending(null);
     setSafety(null); setOutcomes([]); setError(''); setRetry(null); setText('');
     checkAvailability();
   }
 
-  return <section className="card assistant-chat" aria-labelledby="assistant-heading">
+  return <section className={`assistant-chat ${messages.length ? 'has-messages' : 'is-empty'}`} aria-labelledby="assistant-heading">
     <div className="card-heading">
-      <h2 id="assistant-heading">Maintenance assistant</h2>
+      <h1 id="assistant-heading">{messages.length ? 'Maintenance assistant' : 'What needs attention?'}</h1>
       {messages.length > 0 && <button type="button" className="secondary" disabled={busy} onClick={startOver}>New chat</button>}
     </div>
-    <p className="muted">Describe the issue in your own words. Repair confirmation stays on your request.</p>
-    {available === null && <p role="status">Checking assistant availability…</p>}
-    {available === false && <div className="notice">
-      <p>The assistant is unavailable. You can still report an issue with the form below.</p>
+    <p className="muted">Describe the issue. We’ll ask any follow-up questions and help submit your request.</p>
+    {!demo && available === null && <p role="status">Checking assistant availability…</p>}
+    {demo && <div className="notice" role="status"><strong>Demo mode — scripted replies, no AI</strong><p>This demo asks for an issue, then its location. Tickets are really saved for maintenance review. Start a new chat for each request.</p><button disabled={busy} onClick={() => { startOver(); setDemo(false); }}>Exit demo</button></div>}
+    {!demo && available === false && <div className="notice">
+      <p>The assistant is unavailable right now. Please try again later. Your request has not been submitted.</p>
       <button type="button" className="secondary" onClick={checkAvailability}>Check again</button>
+      <button onClick={() => { startOver(); setDemo(true); }}>Try scripted demo</button>
     </div>}
     <div className="assistant-messages" role="log" aria-label="Maintenance conversation" aria-live="polite" aria-relevant="additions text">
-      {messages.map((message, index) => <article key={index} className={`assistant-message ${message.role}`}>
+      {messages.map((message, index) => <article key={index} className={`assistant-message ${message.role} ${messages[index - 1]?.role === message.role ? 'grouped' : ''} ${messages[index + 1]?.role === message.role ? 'continues' : ''}`}>
         <strong>{message.role === 'resident' ? 'You' : 'Assistant'}</strong>
         <p>{message.text}</p>
       </article>)}
-      <div ref={end} />
+      {busy && <p role="status">Assistant is answering…</p>}<div ref={end} />
     </div>
+    {savedTickets.length > 0 && <nav aria-label="Saved requests">{savedTickets.map(ticket => <p key={ticket.id}><Link to={`/app/requests/${ticket.id}`}>View {ticket.id}: {ticket.title}</Link></p>)}</nav>}
     {safety && <div role="alert" className="notice assistant-safety">{safety}</div>}
     {outcomes.length > 0 && <details className="assistant-outcomes">
       <summary>Request updates</summary>
@@ -133,17 +141,17 @@ export function AssistantChat({ residentId, onSaved, onBusyChange, disabled }: P
     </div>}
     {pending && <div className="notice">
       <p>Is this the same issue as <strong>{pending.ticketId}: {pending.title}</strong> ({pending.location})?</p>
-      <button type="button" disabled={disabled || busy || available !== true} onClick={() => decide('confirm_duplicate')}>Yes, same issue</button>
-      <button type="button" className="secondary" disabled={disabled || busy || available !== true} onClick={() => decide('reject_duplicate')}>No, different issue</button>
+      <button type="button" disabled={disabled || busy || (!demo && available !== true)} onClick={() => decide('confirm_duplicate')}>Yes, same issue</button>
+      <button type="button" className="secondary" disabled={disabled || busy || (!demo && available !== true)} onClick={() => decide('reject_duplicate')}>No, different issue</button>
     </div>}
-    {available === true && <form onSubmit={event => {
+    <form className="chat-composer" onSubmit={event => {
       event.preventDefault();
-      if (text.trim() && !pending) send({ text: text.trim() });
+      if ((demo || available === true) && !busy && text.trim() && !pending) send({ text: text.trim() });
     }}>
       <label htmlFor="assistant-message">Message the assistant</label>
-      <textarea id="assistant-message" maxLength={2000} value={text} disabled={disabled || busy || !!pending} onChange={event => setText(event.target.value)} placeholder="The bathroom sink is draining slowly…" />
-      <button type="submit" disabled={disabled || busy || !!pending || !text.trim()}>{busy ? 'Assistant is answering…' : 'Send message'}</button>
-    </form>}
+      <textarea id="assistant-message" maxLength={2000} value={text} disabled={(!demo && available !== true) || disabled || busy || !!pending} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} onChange={event => setText(event.target.value)} placeholder="The bathroom sink is draining slowly…" />
+      <button type="submit" className="chat-send" aria-label={busy ? 'Assistant is answering' : 'Send message'} disabled={(!demo && available !== true) || disabled || busy || !!pending || !text.trim()}><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M4.3977 8.98L19.2337 4.03C19.6883 3.88 20.1207 4.31 19.9691 4.77L15.0229 19.6C14.859 20.09 14.1828 20.14 13.951 19.68L10.8281 13.43C10.7718 13.32 10.6806 13.23 10.5681 13.17L4.3214 10.05C3.8581 9.82 3.9062 9.14 4.3977 8.98Z" /></svg></button>
+    </form>
   </section>;
 
   function decide(type: AssistantDecision['type']) {
