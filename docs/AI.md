@@ -65,7 +65,7 @@ Optional `"mode": "baseline"` uses the intake-only baseline (see Dev 4 below).
   "safetyNotice": null,
   "hazards": [],
   "tickets": [],
-  "selfHelp": [{ "id": "dripping-faucet", "title": "Dripping faucet", "steps": ["…"], "stopIf": "…", "getHelp": ["…"] }],
+  "selfHelp": [{ "id": "dripping-faucet", "title": "Dripping faucet", "steps": ["…"], "stopIf": "…", "getHelp": ["…"], "ticketId": null }],
   "toolCalls": [
     { "name": "get_resident_tickets", "args": { "query": "kitchen faucet dripping" }, "success": true,
       "explanation": "Found 3 request(s). Closest match: RES-101 (Kitchen faucet dripping).", "ticketId": null }
@@ -105,6 +105,20 @@ For common issues, each chat response can include `selfHelp`: up to two pre-writ
 - **Safe steps only.** No chemicals, electrical, or gas work. A test checks this.
 
 To add a guide, add a rule to `RULES` in `selfHelp.ts` and a case to `server/test/self-help.test.ts`.
+
+### Feedback and "This fixed it"
+
+Each guide in the chat has **Helpful**, **Not helpful**, and **This fixed it** buttons, plus **Don't show me tips**.
+
+- **Ratings** are saved in `self_help_feedback`. Dev 4 can read the counts from `GET /api/assistant/self-help/summary`: `{ ratings: [{ guideId, rating, count }], residentsWithTipsOff }`.
+- **This fixed it** asks first, then closes the request the assistant filed for that issue in the chat (each `selfHelp` item carries its `ticketId`). The request is **cancelled** with the reason "Fixed by the resident using the while-you-wait tips." so its record and history stay. It is never marked `resolved`, which means a maintenance repair the resident confirmed. If maintenance has already worked on the request (`awaiting resident confirmation`), the server refuses and points the resident to "Yes, resolved". With no request filed yet, it just records the feedback.
+- **Don't show me tips** turns tips off for that resident until they turn them back on. A demo reset turns them back on.
+
+| Endpoint | Body | Returns |
+|---|---|---|
+| `GET /api/residents/:residentId/assistant/self-help` | | `{ enabled }` |
+| `POST /api/residents/:residentId/assistant/self-help/preference` | `{ enabled }` | `{ enabled }` |
+| `POST /api/residents/:residentId/assistant/self-help/feedback` | `{ guideId, rating: "helpful" \| "not_helpful" \| "fixed_it", ticketId? }` | `{ recorded: true, ticket }`, where `ticket` is the closed request or `null` |
 
 ## Tools
 

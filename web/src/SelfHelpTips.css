@@ -1,0 +1,15 @@
+/* "While you wait" tips in the resident chat (Dev 3). */
+.assistant-self-help { margin: 1rem 0; padding: .75rem 1rem; border: 1px solid currentColor; border-radius: .5rem; }
+.assistant-self-help h3 { margin: 0 0 .25rem; }
+.assistant-self-help details { margin: .75rem 0; }
+.assistant-self-help summary { cursor: pointer; font-weight: 600; }
+.assistant-self-help ol, .assistant-self-help ul { margin: .5rem 0 .5rem 1.25rem; }
+.assistant-self-help li { margin: .25rem 0; overflow-wrap: anywhere; }
+.self-help-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin: .75rem 0 0; }
+.self-help-rate { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.self-help-actions .notice { flex-basis: 100%; }
+.self-help-actions .notice button { margin-right: .5rem; }
+.self-help-done { font-weight: 600; margin: .75rem 0 0; }
+.self-help-footer { margin-top: .5rem; }
+.link-button { background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; }
+.link-button:disabled { cursor: default; opacity: .6; }

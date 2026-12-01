@@ -128,6 +128,8 @@ const RULES: GuideRule[] = [
 
 export const MAX_GUIDES = 2;
 
+export const GUIDE_IDS: ReadonlySet<string> = new Set(RULES.map(r => r.guide.id));
+
 // Guides that match the issue text, most specific first, at most MAX_GUIDES.
 // The coordinator never calls this for hazards: those get only the fixed safety message.
 export function findSelfHelp(texts: string[]): SelfHelpGuide[] {

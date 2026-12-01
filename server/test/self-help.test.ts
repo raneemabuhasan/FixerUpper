@@ -5,6 +5,9 @@ import { createApp } from '../src/app.ts';
 import type { AssistantBlock, ModelClient, ModelRequest, ModelResponse } from '../src/ai/model.ts';
 import { REPLY_TOOL_NAME } from '../src/ai/prompts.ts';
 import { findSelfHelp, MAX_GUIDES } from '../src/ai/selfHelp.ts';
+import type { DB } from '../src/db/connection.ts';
+import { FIXED_BY_RESIDENT_REASON } from '../src/ai/selfHelpFeedback.ts';
+import { listEvents } from '../src/workflow/events.ts';
 import { freshDb } from './helpers.ts';
 
 const ids = (texts: string[]) => findSelfHelp(texts).map(g => g.id);
@@ -70,10 +73,12 @@ const use = (name: string, input: unknown): AssistantBlock => ({ type: 'tool_use
 const reply = (input: Record<string, unknown>) => use(REPLY_TOOL_NAME, input);
 
 let model: ScriptedModel;
+let db: DB;
 let app: ReturnType<typeof createApp>;
 beforeEach(() => {
   model = new ScriptedModel();
-  app = createApp(freshDb(), { model });
+  db = freshDb();
+  app = createApp(db, { model });
 });
 const say = (body: Record<string, unknown>, residentId = 'alex') =>
   request(app).post(`/api/residents/${residentId}/assistant/messages`).send(body);
@@ -118,5 +123,102 @@ describe('coordinator self-help', () => {
       [reply({ message: 'Ticket created.', intent: 'ticket_created' })],
     );
     expect((await say({ mode: 'baseline', text: 'toilet keeps running' })).body.selfHelp).toEqual([]);
+  });
+});
+
+describe('tip feedback, turning tips off, and "This fixed it"', () => {
+  const fileSinkTicket = () => {
+    model.queue(
+      [use('create_ticket', { title: 'Bathroom sink draining slowly', category: 'Plumbing', location: 'Bathroom sink', description: 'Drains very slowly.' })],
+      [reply({ message: 'Filed RES-104.', intent: 'ticket_created' })],
+    );
+    return say({ text: 'My bathroom sink drains really slowly.' });
+  };
+  const feedback = (input: Record<string, unknown>, residentId = 'alex') =>
+    request(app).post(`/api/residents/${residentId}/assistant/self-help/feedback`).send(input);
+  const ticket = (id: string, residentId = 'alex') => request(app).get(`/api/residents/${residentId}/tickets/${id}`);
+
+  it('links each tip to the request filed for it in the chat', async () => {
+    const res = await fileSinkTicket();
+    expect(res.body.selfHelp).toEqual([expect.objectContaining({ id: 'slow-drain', ticketId: 'RES-104' })]);
+  });
+
+  it('records helpful and not-helpful ratings and reports them for evaluation', async () => {
+    expect((await feedback({ guideId: 'slow-drain', rating: 'helpful' })).body).toEqual({ recorded: true, ticket: null });
+    await feedback({ guideId: 'slow-drain', rating: 'not_helpful' });
+    await feedback({ guideId: 'toilet', rating: 'helpful' }, 'mina');
+    const summary = await request(app).get('/api/assistant/self-help/summary');
+    expect(summary.body).toEqual({
+      ratings: [
+        { guideId: 'slow-drain', rating: 'helpful', count: 1 },
+        { guideId: 'slow-drain', rating: 'not_helpful', count: 1 },
+        { guideId: 'toilet', rating: 'helpful', count: 1 },
+      ],
+      residentsWithTipsOff: 0,
+    });
+  });
+
+  it('rejects unknown tips, and a request with anything but "fixed_it"', async () => {
+    expect((await feedback({ guideId: 'made-up', rating: 'helpful' })).status).toBe(400);
+    expect((await feedback({ guideId: 'slow-drain', rating: 'helpful', ticketId: 'RES-104' })).status).toBe(400);
+    expect((await feedback({ guideId: 'slow-drain', rating: 'great' })).status).toBe(400);
+  });
+
+  it('"This fixed it" closes the filed request as fixed by the resident, keeping its history', async () => {
+    await fileSinkTicket();
+    const res = await feedback({ guideId: 'slow-drain', rating: 'fixed_it', ticketId: 'RES-104' });
+    expect(res.status).toBe(200);
+    expect(res.body.ticket).toMatchObject({ id: 'RES-104', status: 'cancelled' });
+    const saved = await ticket('RES-104');
+    expect(saved.body.status).toBe('cancelled');
+    expect(saved.body.events[0].type).toBe('created');
+    const cancelled = listEvents(db, 'RES-104').find(e => e.type === 'cancelled');
+    expect(cancelled).toMatchObject({ actorType: 'resident', actorId: 'alex', data: { reason: FIXED_BY_RESIDENT_REASON } });
+  });
+
+  it('"This fixed it" without a request just records it', async () => {
+    expect((await feedback({ guideId: 'dripping-faucet', rating: 'fixed_it' })).body).toEqual({ recorded: true, ticket: null });
+  });
+
+  it('cannot close another resident’s request', async () => {
+    const res = await feedback({ guideId: 'dripping-faucet', rating: 'fixed_it', ticketId: 'RES-101' }, 'alex');
+    expect(res.status).toBe(404);
+    expect((await ticket('RES-101', 'mina')).body.status).toBe('awaiting resident confirmation');
+  });
+
+  it('points to "Yes, resolved" when maintenance already worked on it, and refuses closed requests', async () => {
+    const worked = await feedback({ guideId: 'dripping-faucet', rating: 'fixed_it', ticketId: 'RES-101' }, 'mina');
+    expect(worked.status).toBe(409);
+    expect(worked.body.error.message).toMatch(/Yes, resolved/);
+    expect((await ticket('RES-101', 'mina')).body.status).toBe('awaiting resident confirmation');
+
+    await fileSinkTicket();
+    await feedback({ guideId: 'slow-drain', rating: 'fixed_it', ticketId: 'RES-104' });
+    expect((await feedback({ guideId: 'slow-drain', rating: 'fixed_it', ticketId: 'RES-104' })).status).toBe(409);
+  });
+
+  it('stops tips for a resident who turns them off, until they turn them back on', async () => {
+    const pref = (enabled: boolean) => request(app).post('/api/residents/alex/assistant/self-help/preference').send({ enabled });
+    expect((await request(app).get('/api/residents/alex/assistant/self-help')).body).toEqual({ enabled: true });
+    expect((await pref(false)).body).toEqual({ enabled: false });
+    expect((await request(app).get('/api/residents/alex/assistant/self-help')).body).toEqual({ enabled: false });
+    expect((await fileSinkTicket()).body.selfHelp).toEqual([]);
+    expect((await request(app).get('/api/assistant/self-help/summary')).body.residentsWithTipsOff).toBe(1);
+
+    await pref(true);
+    model.queue([reply({ message: 'Which faucet?', intent: 'clarify', missing: ['where'] })]);
+    expect(guideIds(await say({ text: 'A faucet is dripping.' }))).toEqual(['dripping-faucet']);
+  });
+
+  it('only affects the resident who turned tips off, and a demo reset turns them back on', async () => {
+    await request(app).post('/api/residents/alex/assistant/self-help/preference').send({ enabled: false });
+    expect((await request(app).get('/api/residents/mina/assistant/self-help')).body).toEqual({ enabled: true });
+    await request(app).post('/api/demo/reset');
+    expect((await request(app).get('/api/residents/alex/assistant/self-help')).body).toEqual({ enabled: true });
+  });
+
+  it('404s for an unknown resident', async () => {
+    expect((await request(app).get('/api/residents/nobody/assistant/self-help')).status).toBe(404);
+    expect((await feedback({ guideId: 'toilet', rating: 'helpful' }, 'nobody')).status).toBe(404);
   });
 });

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import type { AssistantDecision, AssistantInput, AssistantPartial, AssistantTurn, SelfHelpGuide } from '../../shared/assistant';
+import type { AssistantDecision, AssistantInput, AssistantPartial, AssistantTurn, SelfHelpSuggestion } from '../../shared/assistant';
 import { api, ApiError } from './api';
+import { SelfHelpTips } from './SelfHelpTips';
 
 interface ChatMessage { role: 'resident' | 'assistant'; text: string }
 
@@ -15,7 +16,8 @@ export function AssistantChat({ residentId, onSaved, onBusyChange, disabled }: P
   const [pending, setPending] = useState<AssistantTurn['proposedDuplicate']>(null);
   const [safety, setSafety] = useState<string | null>(null);
   const [outcomes, setOutcomes] = useState<AssistantPartial['toolCalls']>([]);
-  const [guides, setGuides] = useState<SelfHelpGuide[]>([]);
+  const [guides, setGuides] = useState<SelfHelpSuggestion[]>([]);
+  const [tipsEnabled, setTipsEnabled] = useState<boolean | null>(null);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState<AssistantInput | null>(null);
   const [busy, setBusy] = useState(false);
@@ -37,10 +39,17 @@ export function AssistantChat({ residentId, onSaved, onBusyChange, disabled }: P
   useEffect(() => {
     active.current = true;
     checkAvailability();
+    setTipsEnabled(null);
+    api.selfHelpPreference(residentId)
+      .then(preference => { if (active.current) setTipsEnabled(preference.enabled); })
+      .catch(() => { if (active.current) setTipsEnabled(true); });
     return () => { active.current = false; ++statusVersion.current; onBusyChange(false); };
   }, [residentId]);
 
   useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }); }, [messages, error, safety]);
+
+  // A new chat starts without tips.
+  useEffect(() => { if (!conversationId) setGuides([]); }, [conversationId]);
 
   function absorb(partial: Partial<AssistantPartial>) {
     if (partial.conversationId) {
@@ -74,10 +83,14 @@ export function AssistantChat({ residentId, onSaved, onBusyChange, disabled }: P
       const restarted = conversationId && result.conversationId !== conversationId;
       absorb(result);
       setPending(result.proposedDuplicate);
-      // Each guide shows once per chat; a replaced conversation starts with none.
+      // Each guide shows once per chat; a replaced conversation starts with none. A guide first shown while the
+      // assistant was still asking picks up the request filed for it later, so "This fixed it" can close it.
       const fresh = result.selfHelp ?? [];
       setGuides(previous => {
-        const kept = restarted ? [] : previous;
+        const kept = (restarted ? [] : previous).map(guide => {
+          const update = fresh.find(f => f.id === guide.id);
+          return update?.ticketId && !guide.ticketId ? { ...guide, ticketId: update.ticketId } : guide;
+        });
         return [...kept, ...fresh.filter(guide => !kept.some(g => g.id === guide.id))];
       });
       setMessages(previous => [...(restarted ? [] : previous), { role: 'assistant', text: result.reply.message }]);
@@ -107,7 +120,7 @@ export function AssistantChat({ residentId, onSaved, onBusyChange, disabled }: P
   function startOver() {
     if (busy) return;
     setMessages([]); setConversationId(undefined); setPending(null);
-    setSafety(null); setOutcomes([]); setGuides([]); setError(''); setRetry(null); setText('');
+    setSafety(null); setOutcomes([]); setError(''); setRetry(null); setText('');
     checkAvailability();
   }
 
@@ -130,16 +143,11 @@ export function AssistantChat({ residentId, onSaved, onBusyChange, disabled }: P
       <div ref={end} />
     </div>
     {safety && <div role="alert" className="notice assistant-safety">{safety}</div>}
-    {!safety && guides.length > 0 && <section className="assistant-self-help" aria-labelledby="self-help-heading">
-      <h3 id="self-help-heading">While you wait</h3>
-      <p className="muted">General tips, not a repair. Maintenance still handles your request.</p>
-      {guides.map((guide, index) => <details key={guide.id} open={index === guides.length - 1}>
-        <summary>{guide.title}</summary>
-        <ol>{guide.steps.map(step => <li key={step}>{step}</li>)}</ol>
-        <p><strong>Stop and tell us if:</strong> {guide.stopIf}</p>
-        <ul className="muted">{guide.getHelp.map(line => <li key={line}>{line}</li>)}</ul>
-      </details>)}
-    </section>}
+    {!safety && tipsEnabled !== false && guides.length > 0 && <SelfHelpTips key={conversationId ?? 'new'} residentId={residentId}
+      guides={guides} disabled={disabled || busy} onSaved={onSaved} onTurnOff={turnTipsOff} />}
+    {tipsEnabled === false && <p className="muted self-help-off">
+      While-you-wait tips are off. <button type="button" className="link-button" disabled={busy} onClick={turnTipsOn}>Turn them back on</button>
+    </p>}
     {outcomes.length > 0 && <details className="assistant-outcomes">
       <summary>Request updates</summary>
       <ul>{outcomes.map((outcome, index) => <li key={index}>{outcome.success ? 'Completed: ' : 'Failed: '}{outcome.explanation}</li>)}</ul>
@@ -163,6 +171,20 @@ export function AssistantChat({ residentId, onSaved, onBusyChange, disabled }: P
       <button type="submit" disabled={disabled || busy || !!pending || !text.trim()}>{busy ? 'Assistant is answering…' : 'Send message'}</button>
     </form>}
   </section>;
+
+  async function turnTipsOff() {
+    await api.setSelfHelpPreference(residentId, false);
+    if (active.current) setTipsEnabled(false);
+  }
+
+  async function turnTipsOn() {
+    try {
+      await api.setSelfHelpPreference(residentId, true);
+      if (active.current) setTipsEnabled(true);
+    } catch {
+      if (active.current) setError('Could not turn tips back on. Please try again.');
+    }
+  }
 
   function decide(type: AssistantDecision['type']) {
     if (pending) send({ decision: { type, ticketId: pending.ticketId } });

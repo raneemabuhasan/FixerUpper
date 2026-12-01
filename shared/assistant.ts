@@ -36,6 +36,31 @@ export interface SelfHelpGuide {
   getHelp: string[];
 }
 
+// A guide as sent with a chat turn. ticketId is the request the assistant filed for this issue in the chat, if any:
+// it is the one "This fixed it" can close.
+export interface SelfHelpSuggestion extends SelfHelpGuide {
+  ticketId: string | null;
+}
+
+export type SelfHelpRating = 'helpful' | 'not_helpful' | 'fixed_it';
+
+export interface SelfHelpFeedbackInput {
+  guideId: string;
+  rating: SelfHelpRating;
+  // Only with "fixed_it": closes this request as fixed by the resident.
+  ticketId?: string;
+}
+
+export interface SelfHelpFeedbackResult {
+  recorded: true;
+  // The closed request, when "This fixed it" closed one.
+  ticket: Ticket | null;
+}
+
+export interface SelfHelpPreference {
+  enabled: boolean;
+}
+
 export interface AssistantTurn extends AssistantPartial {
   mode: 'coordinator' | 'baseline';
   model: string;
@@ -45,8 +70,8 @@ export interface AssistantTurn extends AssistantPartial {
     missing: ('what' | 'where')[];
   };
   proposedDuplicate: { ticketId: string; title: string; status: string; location: string } | null;
-  // Empty for hazards, for baseline mode, and when the issue isn't one with a guide.
-  selfHelp: SelfHelpGuide[];
+  // Empty for hazards, baseline mode, residents who turned tips off, and issues without a guide.
+  selfHelp: SelfHelpSuggestion[];
 }
 
 export interface AssistantStatus {

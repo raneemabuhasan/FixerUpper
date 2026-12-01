@@ -1,4 +1,4 @@
-import type { AssistantTurn } from '../../../shared/assistant.ts';
+import type { AssistantTurn, SelfHelpSuggestion } from '../../../shared/assistant.ts';
 // Runs one chat turn: resident message in, model and tool calls, one structured reply out.
 // Human decisions (duplicate yes/no) come from interface buttons and are never inferred by the model.
 import type { DB } from '../db/connection.ts';
@@ -10,6 +10,7 @@ import { getResidentTicket, type TicketView } from '../workflow/tickets.service.
 import { trimHistory, type AssistantMode, type Conversation, type ConversationStore } from './conversations.ts';
 import { HAZARD_NOT_ROUTED_MESSAGE, detectHazards } from './hazards.ts';
 import { findSelfHelp } from './selfHelp.ts';
+import { isSelfHelpEnabled } from './selfHelpFeedback.ts';
 import type { AssistantBlock, ChatTurn, ModelClient, UserBlock } from './model.ts';
 import {
   BASELINE_PROMPT, COORDINATOR_PROMPT, REPLY_TOOL_DESCRIPTION, REPLY_TOOL_NAME, replySchema, type ModelReply, type ReplyIntent,
@@ -258,9 +259,20 @@ export async function runTurn(db: DB, model: ModelClient | null, store: Conversa
     const tickets = [...state.tickets.keys()].map(id => getResidentTicket(db, residentId, id));
     // Vetted tips for the issue, only while reporting one. Never for hazards (they get only the fixed safety
     // message), baseline mode, or replies like "it's fixed now" or off-topic chat.
-    const selfHelpFor = () => (mode !== 'coordinator' || hazards.length || urgentRouted() || !SELF_HELP_INTENTS.has(reply!.intent)
-      ? []
-      : findSelfHelp([...tickets.map(t => `${t.title} ${t.description} ${t.location}`), reportText || typed]));
+    // Also never for residents who turned tips off. Each guide carries the request filed for it in this chat, if any,
+    // so "This fixed it" can close it. Requests maintenance has already worked on are left to "Yes, resolved".
+    const ticketText = (t: TicketView) => `${t.title} ${t.description} ${t.location}`;
+    const selfHelpFor = (): SelfHelpSuggestion[] => {
+      if (mode !== 'coordinator' || hazards.length || urgentRouted() || !SELF_HELP_INTENTS.has(reply!.intent)
+        || !isSelfHelpEnabled(db, residentId)) return [];
+      const filed = convo.createdTicketIds
+        .map(id => getResidentTicket(db, residentId, id))
+        .filter(t => !isTerminal(t.status) && t.status !== 'awaiting resident confirmation');
+      return findSelfHelp([...tickets.map(ticketText), reportText || typed]).map(guide => ({
+        ...guide,
+        ticketId: filed.find(t => findSelfHelp([ticketText(t)]).some(g => g.id === guide.id))?.id ?? null,
+      }));
+    };
 
     if (state.toolCalls.some(c => c.success && (c.name === TOOL_NAMES.createTicket || c.name === TOOL_NAMES.linkConfirmedDuplicate))
       || reply.intent === 'out_of_scope') convo.reportParts = [];
