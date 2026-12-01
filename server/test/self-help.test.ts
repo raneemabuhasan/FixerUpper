@@ -172,6 +172,7 @@ describe('tip feedback, turning tips off, and "This fixed it"', () => {
     const saved = await ticket('RES-104');
     expect(saved.body.status).toBe('cancelled');
     expect(saved.body.events[0].type).toBe('created');
+    expect(saved.body.events.at(-1).text).toBe('Resident cancelled the maintenance request: Fixed it with the while-you-wait tips.');
     const cancelled = listEvents(db, 'RES-104').find(e => e.type === 'cancelled');
     expect(cancelled).toMatchObject({ actorType: 'resident', actorId: 'alex', data: { reason: FIXED_BY_RESIDENT_REASON } });
   });

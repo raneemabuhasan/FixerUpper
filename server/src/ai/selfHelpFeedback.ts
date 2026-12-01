@@ -8,7 +8,7 @@ import { isTerminal } from '../workflow/status.ts';
 import { getResidentTicket, residentAction, type TicketView } from '../workflow/tickets.service.ts';
 import { GUIDE_IDS } from './selfHelp.ts';
 
-export const FIXED_BY_RESIDENT_REASON = 'Fixed by the resident using the while-you-wait tips.';
+export const FIXED_BY_RESIDENT_REASON = 'Fixed it with the while-you-wait tips.';
 
 function requireResident(db: DB, residentId: string) {
   if (!getResident(db, residentId)) throw new WorkflowError('NOT_FOUND', `Resident ${residentId} not found.`);

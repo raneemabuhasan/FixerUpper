@@ -129,7 +129,9 @@ export function applyAction(db: DB, ticketId: string, rawAction: unknown, rawAct
       case 'cancel':
         status = 'cancelled';
         nextAction = 'Request cancelled. No further action is scheduled.';
-        event('cancelled', 'Resident cancelled the maintenance request.', action.reason ? { reason: action.reason } : undefined);
+        // The reason shows on the timeline, e.g. when "This fixed it" closes a request after the while-you-wait tips.
+        event('cancelled', action.reason ? `Resident cancelled the maintenance request: ${action.reason}` : 'Resident cancelled the maintenance request.',
+          action.reason ? { reason: action.reason } : undefined);
         break;
     }
 
