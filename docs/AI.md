@@ -111,3 +111,11 @@ These run in code, so they work even when the model doesn't follow instructions:
   - missed clarifications
   - wrong duplicate proposals
   - failed tool calls shown as success (target 0)
+
+## Resident chat integration
+
+The Report issue screen checks `/api/assistant/status` and provides the conversation UI when available. The manual form remains available without a model. The browser sends only coordinator messages and explicit duplicate decisions; baseline mode remains an evaluation API option.
+
+Conversation state lives in the component and resets when leaving the intake screen, switching residents, signing out, or starting a new chat. A replacement conversation ID from a restarted/reset server clears the old transcript. The server never persists chat drafts.
+
+The browser displays fixed safety notices and tool outcomes, including partial work returned with errors, and refreshes tickets after every turn. Errors with saved ticket changes are not offered as a retry. A transport failure may have saved work: check requests before resubmitting. Repair approval/rejection remains on the request detail screen. Further chat visual design is intentionally separate.

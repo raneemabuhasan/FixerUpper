@@ -9,7 +9,7 @@
 - There is no lint script or automated browser test suite. The TypeScript build excludes the test file; run both tests and build for logic changes.
 
 ## Structure and conventions
-- This is **Resolve**, a React + TypeScript resident maintenance demo. `server/` contains the Express + SQLite backend. There is no real authentication or model integration.
+- This is **Resolve**, a React + TypeScript resident maintenance demo. `server/` contains the Express + SQLite backend. There is no real authentication. Optional model integration is configured through a root .env file; never read or expose credentials.
 - `web/src/main.tsx` contains components and React Router routes; `web/src/style.css` holds global styles. Follow existing functional components, hooks, single quotes, and semicolons; avoid unrelated reformatting.
 - `web/src/api.ts` is the HTTP adapter boundary. Keep persistence and future endpoint integration there rather than adding storage calls to UI components.
 - `shared/types.ts` defines ticket contracts and exact status strings. `shared/workflow.ts` owns confirmation transitions; its `.ts` import extension supports direct Node test execution. Use type-only imports for types.
@@ -20,5 +20,5 @@
 ## Demo checks and pitfalls
 - Tickets persist in SQLite; sessionStorage key `resident` controls resident selection. Sign-out does not clear tickets. `npm run db:reset` deletes ticket data and restores seeds. Old localStorage tickets are not imported.
 - With fresh storage, Mina (Unit 204) has three tickets, including a faucet awaiting confirmation; Alex (Unit 108) has none. Manually check approval/rejection, resident switching, and reporting a faucet/drip issue with explicit duplicate-link confirmation after relevant UI changes. Reset tickets between approval and rejection checks.
-- Intake and duplicate detection are scripted, not AI. Keep their demo labeling accurate.
+- The assistant uses the coordinator API when available. The manual form remains usable without AI and retains its scripted faucet duplicate suggestion. Keep their labeling accurate.
 - Do not edit or commit generated `dist/`, `node_modules/`, `.env*`, or ignored local reference files (`FixerUpperPlan.docx`, `resident-reference.*`). No hosting is configured.

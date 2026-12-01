@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Routes, Route, Link, NavLink, useNavigate, useParams, useSearchParams, Navigate } from 'react-router-dom';
 import { api, residents } from './api';
+import { AssistantChat } from './AssistantChat';
 import type { Ticket } from '../../shared/types';
 import './style.css';
 import { RequestProgress } from './RequestProgress';
@@ -222,11 +223,10 @@ function Workspace() {
               <small>LET’S TAKE CARE OF IT</small>
               <h1>What needs attention?</h1>
               <p className="subtitle">Tell us a little about the issue. We’ll take it from there.</p>
+              <AssistantChat key={residentId} residentId={residentId!} onSaved={load} onBusyChange={setBusy} disabled={busy} />
               <section className="card intake">
-                <span className="badge">Demo assistant · Scripted responses</span>
-                <p>Hi
-                  {resident.name}
-                  ! What can we help you with today?</p>
+                <span className="badge">Report with a form</span>
+                <p>Prefer to submit directly? Describe the issue below.</p>
                 <label>Describe your issue
                   <textarea maxLength={2000} value={description} onChange={e => setDescription(e.target.value)} placeholder="The kitchen faucet keeps dripping…" />
                 </label>

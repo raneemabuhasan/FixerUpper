@@ -9,13 +9,13 @@ Use Node.js 24 (`nvm use`), then run `npm ci` and `npm run dev:all`. Open the Vi
 `npm run dev` starts only the frontend. `npm run dev:server` starts only the API and creates a seeded SQLite database on first start. See [server/README.md](server/README.md) and [docs/API.md](docs/API.md).
 
 ## Demo
-Landing → Sign in → Mina, Unit 204 → Review repair. Rejecting keeps the original request open; confirming resolves it. Report a faucet issue to explore scripted clarification and duplicate confirmation. Alex starts with an empty workspace.
+Landing → Sign in → Mina, Unit 204 → Review repair. Rejecting keeps the original request open; confirming resolves it. Report an issue with the manual form, or use the assistant when configured. The assistant asks clarifying questions and requires an explicit decision before linking duplicates. Alex starts with an empty workspace.
 
-The resident UI reads and updates tickets through the Express + SQLite API. Tickets persist in `server/data/resolve.db`; resident selection uses sessionStorage and theme preferences use localStorage. Old browser-local tickets are not imported. Run `npm run db:reset` to restore the seeded database; this deletes demo ticket data. There is no real authentication or model integration.
+The resident UI reads and updates tickets through the Express + SQLite API. Tickets persist in `server/data/resolve.db`; resident selection uses sessionStorage and theme preferences use localStorage. Old browser-local tickets are not imported. Run `npm run db:reset` to restore the seeded database; this deletes demo ticket data. There is no real authentication. Optional AI setup is in [docs/AI.md](docs/AI.md); without a provider key, the manual form remains available.
 
 ## Handoff
-`web/src/api.ts` is the HTTP adapter boundary. `shared/types.ts` describes the resident ticket contract, including cancelled requests. The server independently enforces resident scope and all workflow changes. Intake and duplicate suggestions remain scripted and require explicit resident confirmation before linking.
+`web/src/api.ts` is the HTTP adapter boundary. `shared/types.ts` describes the resident ticket contract, including cancelled requests. The server independently enforces resident scope and all workflow changes. The assistant uses the coordinator API; duplicate suggestions require explicit resident confirmation before linking. The manual form retains a simple faucet duplicate suggestion.
 
-Backend follow-ups and escalation use a simulated clock advanced through the API; waiting in real time does not advance it. Seeded tickets have no scheduled follow-ups until they transition. Staff screens and real AI tools are subsequent team work.
+Backend follow-ups and escalation use a simulated clock advanced through the API; waiting in real time does not advance it. Seeded tickets have no scheduled follow-ups until they transition. Staff screens and further chat UI design are separate work.
 
 Visual references: Hirael opening typography and the supplied Ballmac workspace layout; custom resident interface, no template code copied. Document and reference image stay local and ignored. No hosting configured.
