@@ -36,7 +36,7 @@ export interface SelfHelpGuide {
   getHelp: string[];
 }
 
-// A guide as sent with a chat turn. ticketId is the request the assistant filed for this issue in the chat, if any:
+// A guide as sent with a chat turn. ticketId is the request filed or explicitly duplicate-linked this turn, if eligible:
 // it is the one "This fixed it" can close.
 export interface SelfHelpSuggestion extends SelfHelpGuide {
   ticketId: string | null;

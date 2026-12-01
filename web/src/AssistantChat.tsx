@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import type { AssistantDecision, AssistantInput, AssistantPartial, AssistantTurn, SelfHelpSuggestion } from '../../shared/assistant';
 import { api, ApiError } from './api';
 import { SelfHelpTips } from './SelfHelpTips';
+import { mergeSelfHelp } from '../../shared/selfHelp';
 
 interface ChatMessage { role: 'resident' | 'assistant'; text: string }
 
@@ -86,13 +87,7 @@ export function AssistantChat({ residentId, onSaved, onBusyChange, disabled }: P
       // Each guide shows once per chat; a replaced conversation starts with none. A guide first shown while the
       // assistant was still asking picks up the request filed for it later, so "This fixed it" can close it.
       const fresh = result.selfHelp ?? [];
-      setGuides(previous => {
-        const kept = (restarted ? [] : previous).map(guide => {
-          const update = fresh.find(f => f.id === guide.id);
-          return update?.ticketId && !guide.ticketId ? { ...guide, ticketId: update.ticketId, checkInAt: update.checkInAt } : guide;
-        });
-        return [...kept, ...fresh.filter(guide => !kept.some(g => g.id === guide.id))];
-      });
+      setGuides(previous => mergeSelfHelp(restarted ? [] : previous, fresh));
       setMessages(previous => [...(restarted ? [] : previous), { role: 'assistant', text: result.reply.message }]);
       await onSaved();
     } catch (e) {

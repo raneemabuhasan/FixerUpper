@@ -11,6 +11,7 @@ import { getNow } from '../src/db/clock.ts';
 import { staffAction } from '../src/workflow/tickets.service.ts';
 import { listEvents } from '../src/workflow/events.ts';
 import { freshDb } from './helpers.ts';
+import { mergeSelfHelp, selfHelpKey } from '../../shared/selfHelp.ts';
 
 const ids = (texts: string[]) => findSelfHelp(texts).map(g => g.id);
 
@@ -145,6 +146,46 @@ describe('tip feedback, turning tips off, and "This fixed it"', () => {
     expect(res.body.selfHelp).toEqual([expect.objectContaining({ id: 'slow-drain', ticketId: 'RES-104' })]);
   });
 
+  it('keeps two faucet requests and their feedback targets separate in one chat', async () => {
+    const file = async (location: string, conversationId?: string) => {
+      model.queue(
+        [use('create_ticket', { title: `${location} faucet dripping`, category: 'Plumbing', location, description: `${location} faucet dripping continuously.` })],
+        [reply({ message: 'Filed.', intent: 'ticket_created' })],
+      );
+      const res = await say({ text: `${location} faucet dripping continuously.`, conversationId });
+      expect(res.status).toBe(200);
+      return res.body;
+    };
+    const first = await file('Kitchen');
+    const second = await file('Bathroom', first.conversationId);
+    expect(first.selfHelp[0].ticketId).toBe('RES-104');
+    expect(second.selfHelp[0].ticketId).toBe('RES-105');
+    const guides = mergeSelfHelp(first.selfHelp, second.selfHelp);
+    expect(guides.map(selfHelpKey)).toEqual(['dripping-faucet:RES-104', 'dripping-faucet:RES-105']);
+    const closed = await feedback({ guideId: guides[1].id, rating: 'fixed_it', ticketId: guides[1].ticketId! });
+    expect(closed.body.ticket).toMatchObject({ id: 'RES-105', status: 'cancelled' });
+    expect((await ticket('RES-104')).body.status).toBe('submitted');
+  });
+
+  it('links tips to a resident-confirmed existing request and closes that request', async () => {
+    model.queue(
+      [reply({ message: 'Same dishwasher issue as RES-102?', intent: 'propose_duplicate', proposedDuplicateTicketId: 'RES-102' })],
+    );
+    const proposed = await say({ text: 'My kitchen dishwasher is not draining.' }, 'mina');
+    expect(proposed.status).toBe(200);
+    model.queue(
+      [use('link_confirmed_duplicate', { ticketId: 'RES-102', reportText: 'Still not draining.' })],
+      [reply({ message: 'Linked.', intent: 'duplicate_linked' })],
+    );
+    const linked = await say({ conversationId: proposed.body.conversationId,
+      decision: { type: 'confirm_duplicate', ticketId: 'RES-102' } }, 'mina');
+    expect(linked.status).toBe(200);
+    const guides = mergeSelfHelp(proposed.body.selfHelp, linked.body.selfHelp);
+    expect(guides).toEqual([expect.objectContaining({ id: 'dishwasher-not-draining', ticketId: 'RES-102' })]);
+    const closed = await feedback({ guideId: guides[0].id, rating: 'fixed_it', ticketId: guides[0].ticketId! }, 'mina');
+    expect(closed.body.ticket).toMatchObject({ id: 'RES-102', status: 'cancelled' });
+  });
+
   it('records helpful and not-helpful ratings and reports them for evaluation', async () => {
     expect((await feedback({ guideId: 'slow-drain', rating: 'helpful' })).body).toEqual({ recorded: true, ticket: null });
     await feedback({ guideId: 'slow-drain', rating: 'not_helpful' });
@@ -255,7 +296,9 @@ describe('"did the tips help?" check-in', () => {
     const first = await fileSinkTicket();
     model.queue([reply({ message: 'Anything else about the sink?', intent: 'clarify', missing: [] })]);
     const again = await say({ conversationId: first.body.conversationId, text: 'the bathroom sink is still draining slowly' });
-    expect(again.body.selfHelp[0].checkInAt).toBe(first.body.selfHelp[0].checkInAt);
+    // A clarification does not guess which earlier request the resident means.
+    expect(again.body.selfHelp[0].ticketId).toBeNull();
+    expect(mergeSelfHelp(first.body.selfHelp, again.body.selfHelp)[0].checkInAt).toBe(first.body.selfHelp[0].checkInAt);
     expect(checkIns()).toHaveLength(1);
   });
 

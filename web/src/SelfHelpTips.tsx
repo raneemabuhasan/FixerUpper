@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { SelfHelpRating, SelfHelpSuggestion } from '../../shared/assistant';
 import { api } from './api';
+import { selfHelpKey } from '../../shared/selfHelp';
 import './SelfHelpTips.css';
 
 type GuideState = {
@@ -34,9 +35,9 @@ export function SelfHelpTips({ residentId, guides, disabled, onSaved, onTurnOff 
     setWorking(true);
     try {
       await api.selfHelpFeedback(residentId, { guideId: guide.id, rating });
-      update(guide.id, { rated: rating, error: undefined });
+      update(selfHelpKey(guide), { rated: rating, error: undefined });
     } catch (e) {
-      update(guide.id, { error: e instanceof Error ? e.message : 'Could not save your feedback. Please try again.' });
+      update(selfHelpKey(guide), { error: e instanceof Error ? e.message : 'Could not save your feedback. Please try again.' });
     } finally {
       setWorking(false);
     }
@@ -48,10 +49,10 @@ export function SelfHelpTips({ residentId, guides, disabled, onSaved, onTurnOff 
       const result = await api.selfHelpFeedback(residentId, {
         guideId: guide.id, rating: 'fixed_it', ...(guide.ticketId ? { ticketId: guide.ticketId } : {}),
       });
-      update(guide.id, { fix: 'fixed', closedTicketId: result.ticket?.id, error: undefined });
+      update(selfHelpKey(guide), { fix: 'fixed', closedTicketId: result.ticket?.id, error: undefined });
       if (result.ticket) await onSaved();
     } catch (e) {
-      update(guide.id, { fix: 'idle', error: e instanceof Error ? e.message : 'Could not update your request. Please try again.' });
+      update(selfHelpKey(guide), { fix: 'idle', error: e instanceof Error ? e.message : 'Could not update your request. Please try again.' });
     } finally {
       setWorking(false);
     }
@@ -74,9 +75,11 @@ export function SelfHelpTips({ residentId, guides, disabled, onSaved, onTurnOff 
     <h3 id="self-help-heading">While you wait</h3>
     <p className="muted">General tips, not a repair. Maintenance still handles your request.</p>
     {guides.map((guide, index) => {
-      const state = stateOf(guide.id);
-      return <details key={guide.id} open={index === guides.length - 1}>
+      const key = selfHelpKey(guide);
+      const state = stateOf(key);
+      return <details key={key} open={index === guides.length - 1}>
         <summary>{guide.title}</summary>
+        {guide.ticketId && <p className="muted">Request {guide.ticketId}</p>}
         <ol>{guide.steps.map(step => <li key={step}>{step}</li>)}</ol>
         <p><strong>Stop and tell us if:</strong> {guide.stopIf}</p>
         <ul className="muted">{guide.getHelp.map(line => <li key={line}>{line}</li>)}</ul>
@@ -84,7 +87,7 @@ export function SelfHelpTips({ residentId, guides, disabled, onSaved, onTurnOff 
         {state.fix === 'fixed' ? <p role="status" className="self-help-done">
           {state.closedTicketId
             ? `Glad it's fixed! ${state.closedTicketId} is closed and stays in your history as fixed by you.`
-            : "Glad it's fixed! No request was filed, so there's nothing else to do."}
+            : "Glad the tips helped! Your feedback was saved. No request was closed; if you have an open request, review it under My requests."}
         </p> : <div className="self-help-actions">
           {state.rated
             ? <p role="status" className="muted">Thanks for the feedback.</p>
@@ -96,8 +99,8 @@ export function SelfHelpTips({ residentId, guides, disabled, onSaved, onTurnOff 
           {state.fix === 'confirm' && guide.ticketId ? <div className="notice">
             <p>Close request <strong>{guide.ticketId}</strong>? It stays in your history as fixed by you, and maintenance won't come out for it.</p>
             <button type="button" disabled={busy} onClick={() => fixed(guide)}>Yes, close it</button>
-            <button type="button" className="secondary" disabled={busy} onClick={() => update(guide.id, { fix: 'idle' })}>Keep it open</button>
-          </div> : <button type="button" disabled={busy} onClick={() => (guide.ticketId ? update(guide.id, { fix: 'confirm' }) : fixed(guide))}>
+            <button type="button" className="secondary" disabled={busy} onClick={() => update(key, { fix: 'idle' })}>Keep it open</button>
+          </div> : <button type="button" disabled={busy} onClick={() => (guide.ticketId ? update(key, { fix: 'confirm' }) : fixed(guide))}>
             This fixed it
           </button>}
         </div>}

@@ -268,14 +268,16 @@ export async function runTurn(db: DB, model: ModelClient | null, store: Conversa
     const selfHelpFor = (): SelfHelpSuggestion[] => {
       if (mode !== 'coordinator' || hazards.length || urgentRouted() || !SELF_HELP_INTENTS.has(reply!.intent)
         || !isSelfHelpEnabled(db, residentId)) return [];
-      const filed = convo.createdTicketIds
-        .map(id => getResidentTicket(db, residentId, id))
+      const savedIds = new Set(state.toolCalls.filter(c => c.success
+        && (c.name === TOOL_NAMES.createTicket || c.name === TOOL_NAMES.linkConfirmedDuplicate)).map(c => c.ticketId));
+      const filed = tickets.filter(t => savedIds.has(t.id))
         .filter(t => !isTerminal(t.status) && t.status !== 'awaiting resident confirmation');
-      return findSelfHelp([...tickets.map(ticketText), reportText || typed]).map(guide => {
-        const ticketId = filed.find(t => findSelfHelp([ticketText(t)]).some(g => g.id === guide.id))?.id ?? null;
-        // A filed request gets one "did the tips help?" check-in a day later.
-        return { ...guide, ticketId, checkInAt: ticketId ? ensureSelfHelpCheckIn(db, residentId, ticketId) : null };
-      });
+      if (filed.length) return filed.flatMap(ticket => findSelfHelp([ticketText(ticket)]).map(guide => ({
+        ...guide, ticketId: ticket.id, checkInAt: ensureSelfHelpCheckIn(db, residentId, ticket.id),
+      })));
+      return findSelfHelp([...tickets.map(ticketText), reportText || typed]).map(guide => ({
+        ...guide, ticketId: null, checkInAt: null,
+      }));
     };
 
     if (state.toolCalls.some(c => c.success && (c.name === TOOL_NAMES.createTicket || c.name === TOOL_NAMES.linkConfirmedDuplicate))
