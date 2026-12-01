@@ -1,4 +1,4 @@
-import type { AssistantTurn } from '../../../shared/assistant.ts';
+import type { AssistantTurn, SelfHelpSuggestion } from '../../../shared/assistant.ts';
 // Runs one chat turn: resident message in, model and tool calls, one structured reply out.
 // Human decisions (duplicate yes/no) come from interface buttons and are never inferred by the model.
 import type { DB } from '../db/connection.ts';
@@ -9,15 +9,19 @@ import { isTerminal } from '../workflow/status.ts';
 import { getResidentTicket, type TicketView } from '../workflow/tickets.service.ts';
 import { trimHistory, type AssistantMode, type Conversation, type ConversationStore } from './conversations.ts';
 import { HAZARD_NOT_ROUTED_MESSAGE, detectHazards } from './hazards.ts';
+import { findSelfHelp } from './selfHelp.ts';
+import { ensureSelfHelpCheckIn, isSelfHelpEnabled } from './selfHelpFeedback.ts';
 import type { AssistantBlock, ChatTurn, ModelClient, UserBlock } from './model.ts';
 import {
-  BASELINE_PROMPT, COORDINATOR_PROMPT, REPLY_TOOL_DESCRIPTION, REPLY_TOOL_NAME, replySchema, type ModelReply,
+  BASELINE_PROMPT, COORDINATOR_PROMPT, REPLY_TOOL_DESCRIPTION, REPLY_TOOL_NAME, replySchema, type ModelReply, type ReplyIntent,
 } from './prompts.ts';
 import {
   ACTION_TOOLS, BASELINE_TOOLS, TOOL_NAMES, executeTool, toToolSpec, type AiTool, type ToolCallRecord, type ToolContext,
 } from './tools.ts';
 
 export const MAX_MODEL_CALLS = 8;
+
+const SELF_HELP_INTENTS = new Set<ReplyIntent>(['clarify', 'propose_duplicate', 'ticket_created', 'duplicate_linked']);
 
 export type Decision = { type: 'confirm_duplicate' | 'reject_duplicate'; ticketId: string };
 
@@ -79,6 +83,9 @@ function checkReply(db: DB, convo: Conversation, raw: unknown): { reply: ModelRe
   if (!parsed.success) return { error: `Invalid reply: ${parsed.error.issues.map(i => `${i.path.join('.')}: ${i.message}`).join('; ')}` };
   const reply = parsed.data;
   if (reply.intent === 'propose_duplicate') {
+    // Only the coordinator can follow a duplicate question through: baseline has no yes/no buttons or link tool,
+    // so a question there would leave the resident stuck.
+    if (convo.mode !== 'coordinator') return { error: 'This assistant cannot ask about existing requests. File the issue or reply with another intent.' };
     const id = reply.proposedDuplicateTicketId;
     if (!id) return { error: 'intent "propose_duplicate" needs proposedDuplicateTicketId.' };
     if (convo.rejectedDuplicateIds.has(id)) return { error: `The resident already said this is not the same issue as ${id}.` };
@@ -253,6 +260,25 @@ export async function runTurn(db: DB, model: ModelClient | null, store: Conversa
 
     // Refresh tickets so the interface gets their final saved state for this turn.
     const tickets = [...state.tickets.keys()].map(id => getResidentTicket(db, residentId, id));
+    // Vetted tips for the issue, only while reporting one. Never for hazards (they get only the fixed safety
+    // message), baseline mode, or replies like "it's fixed now" or off-topic chat.
+    // Also never for residents who turned tips off. Each guide carries the request filed for it in this chat, if any,
+    // so "This fixed it" can close it. Requests maintenance has already worked on are left to "Yes, resolved".
+    const ticketText = (t: TicketView) => `${t.title} ${t.description} ${t.location}`;
+    const selfHelpFor = (): SelfHelpSuggestion[] => {
+      if (mode !== 'coordinator' || hazards.length || urgentRouted() || !SELF_HELP_INTENTS.has(reply!.intent)
+        || !isSelfHelpEnabled(db, residentId)) return [];
+      const savedIds = new Set(state.toolCalls.filter(c => c.success
+        && (c.name === TOOL_NAMES.createTicket || c.name === TOOL_NAMES.linkConfirmedDuplicate)).map(c => c.ticketId));
+      const filed = tickets.filter(t => savedIds.has(t.id))
+        .filter(t => !isTerminal(t.status) && t.status !== 'awaiting resident confirmation');
+      if (filed.length) return filed.flatMap(ticket => findSelfHelp([ticketText(ticket)]).map(guide => ({
+        ...guide, ticketId: ticket.id, checkInAt: ensureSelfHelpCheckIn(db, residentId, ticket.id),
+      })));
+      return findSelfHelp([...tickets.map(ticketText), reportText || typed]).map(guide => ({
+        ...guide, ticketId: null, checkInAt: null,
+      }));
+    };
 
     if (state.toolCalls.some(c => c.success && (c.name === TOOL_NAMES.createTicket || c.name === TOOL_NAMES.linkConfirmedDuplicate))
       || reply.intent === 'out_of_scope') convo.reportParts = [];
@@ -273,6 +299,7 @@ export async function runTurn(db: DB, model: ModelClient | null, store: Conversa
       hazards,
       tickets,
       toolCalls: state.toolCalls,
+      selfHelp: selfHelpFor(),
     };
   } finally {
     convo.confirmedDuplicate = null;

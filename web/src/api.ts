@@ -1,5 +1,7 @@
 import type { Ticket } from '../../shared/types';
-import type { AssistantInput, AssistantPartial, AssistantStatus, AssistantTurn } from '../../shared/assistant';
+import type {
+  AssistantInput, AssistantPartial, AssistantStatus, AssistantTurn, SelfHelpFeedbackInput, SelfHelpFeedbackResult, SelfHelpPreference, SelfHelpSummary,
+} from '../../shared/assistant';
 
 export class ApiError extends Error {
   constructor(message: string, readonly status: number, readonly code: string | null, readonly partial: Partial<AssistantPartial> = {}) {
@@ -43,6 +45,18 @@ export const api = {
   },
   assistantMessage(residentId: string, input: AssistantInput) {
     return request<AssistantTurn>(`/residents/${encodeURIComponent(residentId)}/assistant/messages`, input);
+  },
+  selfHelpPreference(residentId: string) {
+    return request<SelfHelpPreference>(`/residents/${encodeURIComponent(residentId)}/assistant/self-help`);
+  },
+  setSelfHelpPreference(residentId: string, enabled: boolean) {
+    return request<SelfHelpPreference>(`/residents/${encodeURIComponent(residentId)}/assistant/self-help/preference`, { enabled });
+  },
+  selfHelpFeedback(residentId: string, input: SelfHelpFeedbackInput) {
+    return request<SelfHelpFeedbackResult>(`/residents/${encodeURIComponent(residentId)}/assistant/self-help/feedback`, input);
+  },
+  selfHelpSummary() {
+    return request<SelfHelpSummary>('/assistant/self-help/summary');
   },
   list(residentId: string) {
     return request<Ticket[]>(ticketsPath(residentId));

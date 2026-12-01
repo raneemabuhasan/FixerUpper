@@ -4,6 +4,9 @@ import type { DB } from '../db/connection.ts';
 import { body, params } from '../http.ts';
 import { AssistantError, runTurn, type AssistantErrorCode } from '../ai/coordinator.ts';
 import { ConversationStore } from '../ai/conversations.ts';
+import { isSelfHelpEnabled, recordSelfHelpFeedback, selfHelpFeedbackSummary, setSelfHelpEnabled } from '../ai/selfHelpFeedback.ts';
+import { getResident } from '../db/people.ts';
+import { WorkflowError } from '../workflow/errors.ts';
 import type { ModelClient } from '../ai/model.ts';
 
 const messageBody = z.object({
@@ -15,6 +18,14 @@ const messageBody = z.object({
     ticketId: z.string().trim().regex(/^[A-Za-z0-9_-]{1,64}$/),
   }).optional(),
 });
+
+const feedbackBody = z.object({
+  guideId: z.string().trim().min(1).max(64),
+  rating: z.enum(['helpful', 'not_helpful', 'fixed_it']),
+  ticketId: z.string().trim().regex(/^[A-Za-z0-9_-]{1,64}$/).optional(),
+});
+
+const preferenceBody = z.object({ enabled: z.boolean() });
 
 const STATUS: Record<AssistantErrorCode, number> = {
   INVALID_INPUT: 400,
@@ -43,6 +54,29 @@ export function assistantRoutes(db: DB, model: ModelClient | null, store = new C
       }
       next(err);
     }
+  });
+
+  // "While you wait" tips: on/off per resident, feedback, and "This fixed it".
+  r.get('/residents/:residentId/assistant/self-help', (req, res) => {
+    const { residentId } = params(req, 'residentId');
+    if (!getResident(db, residentId)) throw new WorkflowError('NOT_FOUND', `Resident ${residentId} not found.`);
+    res.json({ enabled: isSelfHelpEnabled(db, residentId) });
+  });
+
+  r.post('/residents/:residentId/assistant/self-help/preference', (req, res) => {
+    const { residentId } = params(req, 'residentId');
+    const { enabled } = body(req, preferenceBody);
+    res.json({ enabled: setSelfHelpEnabled(db, residentId, enabled) });
+  });
+
+  r.post('/residents/:residentId/assistant/self-help/feedback', (req, res) => {
+    const { residentId } = params(req, 'residentId');
+    const { ticket } = recordSelfHelpFeedback(db, residentId, body(req, feedbackBody));
+    res.json({ recorded: true, ticket });
+  });
+
+  r.get('/assistant/self-help/summary', (_req, res) => {
+    res.json(selfHelpFeedbackSummary(db));
   });
 
   // Runs before Dev 2's reset handler: chats about the old data shouldn't survive a reset.

@@ -403,3 +403,23 @@ it('has six action tools, matching the plan', () => {
   expect(ACTION_TOOLS).toHaveLength(6);
   expect(model.remaining).toBe(0);
 });
+
+describe('baseline duplicate questions', () => {
+  it('cannot ask a duplicate question it could not follow through on', async () => {
+    model.queue(
+      [use('create_ticket', { title: 'Leak', category: 'Plumbing', location: 'Unit', description: 'Something is leaking.' })],
+      [reply({ message: 'Filed RES-104.', intent: 'ticket_created' })],
+    );
+    const first = await say({ mode: 'baseline', text: 'Something is leaking.' }, 'alex');
+    model.queue(
+      [reply({ message: 'Same leak as RES-104?', intent: 'propose_duplicate', proposedDuplicateTicketId: 'RES-104' })],
+      req => {
+        expect(req.messages[req.messages.length - 1].content[0]).toMatchObject({ type: 'tool_result', is_error: true });
+        return [reply({ message: 'Thanks, noted.', intent: 'info' })];
+      },
+    );
+    const second = await say({ mode: 'baseline', conversationId: first.body.conversationId, text: "It's under the kitchen sink." }, 'alex');
+    expect(second.body.proposedDuplicate).toBeNull();
+    expect(second.body.reply.intent).toBe('info');
+  });
+});

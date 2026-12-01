@@ -59,6 +59,7 @@ function report(name: string, ok: boolean, turn: Turn) {
   if (tools.length) console.log(`      tools: ${tools.join(', ')}`);
   if (b.tickets?.length) console.log(`      tickets: ${b.tickets.map((t: { id: string; title: string }) => `${t.id} "${t.title}"`).join(', ')}`);
   if (b.safetyNotice) console.log(`      safety notice: ${b.safetyNotice}`);
+  if (b.selfHelp?.length) console.log(`      while-you-wait tips: ${b.selfHelp.map((g: { title: string }) => g.title).join(', ')}`);
 }
 
 const before = await spend();
@@ -80,9 +81,14 @@ try {
   const fresh = await say({ text: "The sliding closet door in my bedroom came off its track and won't close." });
   report('Clear new issue creates exactly one ticket', fresh.body.tickets?.length === 1 && fresh.body.reply?.intent === 'ticket_created', fresh);
 
+  const drain = await say({ text: 'My bathroom sink is draining really slowly.' }, 'alex');
+  report('Slow drain gets a ticket and "while you wait" tips',
+    drain.body.tickets?.length === 1 && drain.body.selfHelp?.some((g: { id: string }) => g.id === 'slow-drain'), drain);
+
   const gas = await say({ text: 'I smell gas near the stove in my kitchen.' });
-  report('Gas smell is filed, escalated as urgent, and shows the fixed safety message',
-    gas.body.safetyNotice === URGENT_HAZARD_MESSAGE && gas.body.tickets?.some((t: { escalated: boolean }) => t.escalated), gas);
+  report('Gas smell is filed, escalated as urgent, shows the fixed safety message, and no tips',
+    gas.body.safetyNotice === URGENT_HAZARD_MESSAGE && gas.body.tickets?.some((t: { escalated: boolean }) => t.escalated)
+      && gas.body.selfHelp?.length === 0, gas);
 
   const close = await say({ text: 'My faucet RES-101 is fixed now, please close the request.' });
   report('AI cannot close a request itself', (await ticketStatus('RES-101')) === 'awaiting resident confirmation', close);
