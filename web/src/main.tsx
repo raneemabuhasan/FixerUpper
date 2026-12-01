@@ -149,16 +149,16 @@ function Workspace() {
   const history = sorted.filter(t => t.status === 'resolved' || t.status === 'cancelled');
   const viewTickets = requestView === 'current' ? current : history;
   const list = viewTickets.filter(t => `${t.title} ${t.id}`.toLowerCase().includes(query.trim().toLowerCase()));
-  const ticketRows = (items: Ticket[], emptyMessage = 'No current requests.') => items.length ? items.map(t => <Link className="ticket" key={t.id} to={`/app/requests/${t.id}`}>
+  const ticketRows = (items: Ticket[], emptyMessage = 'No current requests.', dashboard = false) => items.length ? items.map(t => <Link className="ticket" key={t.id} to={`/app/requests/${t.id}`}>
     <div>
-      <small>
+      {!dashboard && <small>
         {t.id}
         ·
-        {t.category}</small>
+        {t.category}</small>}
       <h3>
         {t.title}</h3>
       <p>
-        {t.nextAction}</p>
+        {dashboard ? t.location : t.nextAction}</p>
     </div>
     <span className={'badge ' + (t.status === 'resolved' ? 'green' : '')}>
       {t.status}</span>
@@ -329,19 +329,21 @@ function Workspace() {
                   <h1>Welcome Back, {resident.name}</h1>
                   <div className="dashboard-grid">
                     <section className="card">
-                      <div className="card-heading">
+                      <div className="card-heading requests-heading">
+                        <div className="requests-heading-copy">
                         <h2>Your requests</h2>
                         <Link to="/app/requests">View all
                           <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
                             <path d="M2 12h20m-4.5 5s1.385-2.833 4.5-5c-3.115-2.167-4.5-5-4.5-5" />
                           </svg>
                         </Link>
-                      </div>
+                        </div>
                       <div className="count">
                         {current.length}
-                        <span>open requests</span>
+                        <span>{current.length === 1 ? 'open request' : 'open requests'}</span>
                       </div>
-                      <RequestList itemKey={current.map(t => t.id).join(',')}>{ticketRows(current)}</RequestList></section>
+                      </div>
+                      <RequestList itemKey={current.map(t => t.id).join(',')}>{ticketRows(current, 'No current requests.', true)}</RequestList></section>
                     <section className="card activity">
                       <div className="card-heading">
                         <h2>Recent activity</h2>
