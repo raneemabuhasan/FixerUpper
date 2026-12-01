@@ -5,10 +5,33 @@ import { transaction, type DB } from '../db/connection.ts';
 import { getResident } from '../db/people.ts';
 import { WorkflowError } from '../workflow/errors.ts';
 import { isTerminal } from '../workflow/status.ts';
+import { scheduleFollowUp } from '../workflow/followups.service.ts';
 import { getResidentTicket, residentAction, type TicketView } from '../workflow/tickets.service.ts';
 import { GUIDE_IDS } from './selfHelp.ts';
 
 export const FIXED_BY_RESIDENT_REASON = 'Fixed it with the while-you-wait tips.';
+
+// "Did the tips help?" check-in, sent on the demo clock a day after tips are first shown for a request.
+// It is dropped automatically if maintenance picks the request up or it closes first.
+export const CHECK_IN_SOURCE = { type: 'system', id: 'self-help-check-in' } as const;
+export const CHECK_IN_HOURS = 24;
+export const CHECK_IN_MESSAGE =
+  'Checking in: did the while-you-wait tips fix the issue? If so, you can cancel this request from its page. '
+  + 'If not, there is nothing to do: maintenance still has it.';
+
+// Schedules the check-in the first time tips are shown for a request, and never again for it.
+// Returns when it is due, or null if it already fired or was dropped.
+export function ensureSelfHelpCheckIn(db: DB, residentId: string, ticketId: string): string | null {
+  const find = () => db.prepare(
+    'SELECT due_at AS dueAt, processed_at AS processedAt, superseded_at AS supersededAt FROM follow_ups WHERE ticket_id = ? AND created_by_id = ? ORDER BY id LIMIT 1',
+  ).get(ticketId, CHECK_IN_SOURCE.id) as { dueAt: string; processedAt: string | null; supersededAt: string | null } | undefined;
+  let checkIn = find();
+  if (!checkIn) {
+    scheduleFollowUp(db, ticketId, residentId, { hoursFromNow: CHECK_IN_HOURS, action: 'reminder', reason: CHECK_IN_MESSAGE }, CHECK_IN_SOURCE);
+    checkIn = find();
+  }
+  return !checkIn || checkIn.processedAt || checkIn.supersededAt ? null : checkIn.dueAt;
+}
 
 function requireResident(db: DB, residentId: string) {
   if (!getResident(db, residentId)) throw new WorkflowError('NOT_FOUND', `Resident ${residentId} not found.`);

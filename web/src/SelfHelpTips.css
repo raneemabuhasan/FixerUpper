@@ -13,3 +13,4 @@
 .self-help-footer { margin-top: .5rem; }
 .link-button { background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; }
 .link-button:disabled { cursor: default; opacity: .6; }
+.self-help-check-in { margin: .5rem 0 0; font-size: .9em; }

@@ -65,7 +65,7 @@ Optional `"mode": "baseline"` uses the intake-only baseline (see Dev 4 below).
   "safetyNotice": null,
   "hazards": [],
   "tickets": [],
-  "selfHelp": [{ "id": "dripping-faucet", "title": "Dripping faucet", "steps": ["…"], "stopIf": "…", "getHelp": ["…"], "ticketId": null }],
+  "selfHelp": [{ "id": "dripping-faucet", "title": "Dripping faucet", "steps": ["…"], "stopIf": "…", "getHelp": ["…"], "ticketId": null, "checkInAt": null }],
   "toolCalls": [
     { "name": "get_resident_tickets", "args": { "query": "kitchen faucet dripping" }, "success": true,
       "explanation": "Found 3 request(s). Closest match: RES-101 (Kitchen faucet dripping).", "ticketId": null }
@@ -113,6 +113,7 @@ Each guide in the chat has **Helpful**, **Not helpful**, and **This fixed it** b
 - **Ratings** are saved in `self_help_feedback`. Dev 4 can read the counts from `GET /api/assistant/self-help/summary`: `{ ratings: [{ guideId, rating, count }], residentsWithTipsOff }`.
 - **This fixed it** asks first, then closes the request the assistant filed for that issue in the chat (each `selfHelp` item carries its `ticketId`). The request is **cancelled** with the reason "Fixed it with the while-you-wait tips.", so its record and history stay, and its timeline reads "Resident cancelled the maintenance request: Fixed it with the while-you-wait tips." It is never marked `resolved`, which means a maintenance repair the resident confirmed. If maintenance has already worked on the request (`awaiting resident confirmation`), the server refuses and points the resident to "Yes, resolved". With no request filed yet, it just records the feedback.
 - **Don't show me tips** turns tips off for that resident until they turn them back on. A demo reset turns them back on.
+- **Check-in:** the first time tips are shown for a request the assistant filed, a reminder is scheduled 24 hours later on the demo clock asking whether the tips fixed it. It is scheduled once per request, shows on the request's timeline, and is dropped automatically if maintenance assigns the request or it closes first. Each `selfHelp` item carries `checkInAt`, the time it is due (or `null`), and the chat shows it.
 
 | Endpoint | Body | Returns |
 |---|---|---|

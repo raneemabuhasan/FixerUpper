@@ -10,7 +10,7 @@ import { getResidentTicket, type TicketView } from '../workflow/tickets.service.
 import { trimHistory, type AssistantMode, type Conversation, type ConversationStore } from './conversations.ts';
 import { HAZARD_NOT_ROUTED_MESSAGE, detectHazards } from './hazards.ts';
 import { findSelfHelp } from './selfHelp.ts';
-import { isSelfHelpEnabled } from './selfHelpFeedback.ts';
+import { ensureSelfHelpCheckIn, isSelfHelpEnabled } from './selfHelpFeedback.ts';
 import type { AssistantBlock, ChatTurn, ModelClient, UserBlock } from './model.ts';
 import {
   BASELINE_PROMPT, COORDINATOR_PROMPT, REPLY_TOOL_DESCRIPTION, REPLY_TOOL_NAME, replySchema, type ModelReply, type ReplyIntent,
@@ -268,10 +268,11 @@ export async function runTurn(db: DB, model: ModelClient | null, store: Conversa
       const filed = convo.createdTicketIds
         .map(id => getResidentTicket(db, residentId, id))
         .filter(t => !isTerminal(t.status) && t.status !== 'awaiting resident confirmation');
-      return findSelfHelp([...tickets.map(ticketText), reportText || typed]).map(guide => ({
-        ...guide,
-        ticketId: filed.find(t => findSelfHelp([ticketText(t)]).some(g => g.id === guide.id))?.id ?? null,
-      }));
+      return findSelfHelp([...tickets.map(ticketText), reportText || typed]).map(guide => {
+        const ticketId = filed.find(t => findSelfHelp([ticketText(t)]).some(g => g.id === guide.id))?.id ?? null;
+        // A filed request gets one "did the tips help?" check-in a day later.
+        return { ...guide, ticketId, checkInAt: ticketId ? ensureSelfHelpCheckIn(db, residentId, ticketId) : null };
+      });
     };
 
     if (state.toolCalls.some(c => c.success && (c.name === TOOL_NAMES.createTicket || c.name === TOOL_NAMES.linkConfirmedDuplicate))

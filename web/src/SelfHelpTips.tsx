@@ -101,6 +101,9 @@ export function SelfHelpTips({ residentId, guides, disabled, onSaved, onTurnOff 
             This fixed it
           </button>}
         </div>}
+        {guide.checkInAt && state.fix !== 'fixed' && <p className="muted self-help-check-in">
+          We'll check in on {formatWhen(guide.checkInAt)} to see if this helped.
+        </p>}
         {state.error && <p role="alert" className="notice">{state.error}</p>}
       </details>;
     })}
@@ -109,4 +112,8 @@ export function SelfHelpTips({ residentId, guides, disabled, onSaved, onTurnOff 
       {turnOffError && <p role="alert" className="notice">{turnOffError}</p>}
     </div>
   </section>;
+}
+
+function formatWhen(iso: string): string {
+  return new Date(iso).toLocaleString([], { weekday: 'long', hour: 'numeric', minute: '2-digit' });
 }

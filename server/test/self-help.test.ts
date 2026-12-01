@@ -6,7 +6,9 @@ import type { AssistantBlock, ModelClient, ModelRequest, ModelResponse } from '.
 import { REPLY_TOOL_NAME } from '../src/ai/prompts.ts';
 import { findSelfHelp, MAX_GUIDES } from '../src/ai/selfHelp.ts';
 import type { DB } from '../src/db/connection.ts';
-import { FIXED_BY_RESIDENT_REASON } from '../src/ai/selfHelpFeedback.ts';
+import { CHECK_IN_HOURS, CHECK_IN_SOURCE, FIXED_BY_RESIDENT_REASON } from '../src/ai/selfHelpFeedback.ts';
+import { getNow } from '../src/db/clock.ts';
+import { staffAction } from '../src/workflow/tickets.service.ts';
 import { listEvents } from '../src/workflow/events.ts';
 import { freshDb } from './helpers.ts';
 
@@ -221,5 +223,70 @@ describe('tip feedback, turning tips off, and "This fixed it"', () => {
   it('404s for an unknown resident', async () => {
     expect((await request(app).get('/api/residents/nobody/assistant/self-help')).status).toBe(404);
     expect((await feedback({ guideId: 'toilet', rating: 'helpful' }, 'nobody')).status).toBe(404);
+  });
+});
+
+describe('"did the tips help?" check-in', () => {
+  const fileSinkTicket = (text = 'My bathroom sink drains really slowly.', conversationId?: string) => {
+    model.queue(
+      [use('create_ticket', { title: 'Bathroom sink draining slowly', category: 'Plumbing', location: 'Bathroom sink', description: 'Drains very slowly.' })],
+      [reply({ message: 'Filed RES-104.', intent: 'ticket_created' })],
+    );
+    return say({ text, conversationId });
+  };
+  const checkIns = (id = 'RES-104') =>
+    db.prepare('SELECT * FROM follow_ups WHERE ticket_id = ? AND created_by_id = ?').all(id, CHECK_IN_SOURCE.id) as { due_at: string }[];
+  const advance = (hours: number) => request(app).post('/api/clock/advance').send({ hours });
+  const sentEvents = () => listEvents(db, 'RES-104').filter(e => e.type === 'follow_up_sent');
+
+  it('schedules one check-in a day after tips are shown for a filed request', async () => {
+    const now = getNow(db);
+    const res = await fileSinkTicket();
+    const expected = new Date(Date.parse(now) + CHECK_IN_HOURS * 3_600_000).toISOString();
+    expect(res.body.selfHelp[0]).toMatchObject({ ticketId: 'RES-104', checkInAt: expected });
+    expect(checkIns()).toHaveLength(1);
+    expect(listEvents(db, 'RES-104').find(e => e.type === 'follow_up_scheduled'))
+      .toMatchObject({ actorType: 'system', actorId: CHECK_IN_SOURCE.id });
+  });
+
+  it('never schedules a second check-in for the same request', async () => {
+    const first = await fileSinkTicket();
+    model.queue([reply({ message: 'Anything else about the sink?', intent: 'clarify', missing: [] })]);
+    const again = await say({ conversationId: first.body.conversationId, text: 'the bathroom sink is still draining slowly' });
+    expect(again.body.selfHelp[0].checkInAt).toBe(first.body.selfHelp[0].checkInAt);
+    expect(checkIns()).toHaveLength(1);
+  });
+
+  it('sends the check-in when it is due, once', async () => {
+    await fileSinkTicket();
+    await advance(CHECK_IN_HOURS + 1);
+    expect(sentEvents()).toHaveLength(1);
+    expect(sentEvents()[0].text).toContain('did the while-you-wait tips fix the issue');
+    await advance(CHECK_IN_HOURS + 1);
+    expect(sentEvents()).toHaveLength(1);
+  });
+
+  it('is dropped if "This fixed it" closes the request first', async () => {
+    await fileSinkTicket();
+    await request(app).post('/api/residents/alex/assistant/self-help/feedback').send({ guideId: 'slow-drain', rating: 'fixed_it', ticketId: 'RES-104' });
+    await advance(CHECK_IN_HOURS + 1);
+    expect(sentEvents()).toHaveLength(0);
+  });
+
+  it('is dropped once maintenance picks the request up', async () => {
+    await fileSinkTicket();
+    staffAction(db, 'mgr-jordan', 'RES-104', { type: 'assign', assigneeId: 'tech-sam' });
+    await advance(CHECK_IN_HOURS + 1);
+    expect(sentEvents().filter(e => e.text.includes('while-you-wait'))).toHaveLength(0);
+  });
+
+  it('is not scheduled before a request is filed, or when tips are off', async () => {
+    model.queue([reply({ message: 'Which faucet?', intent: 'clarify', missing: ['where'] })]);
+    const asking = await say({ text: 'A faucet is dripping.' });
+    expect(asking.body.selfHelp[0]).toMatchObject({ ticketId: null, checkInAt: null });
+
+    await request(app).post('/api/residents/alex/assistant/self-help/preference').send({ enabled: false });
+    await fileSinkTicket();
+    expect(checkIns()).toHaveLength(0);
   });
 });

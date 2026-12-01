@@ -40,6 +40,8 @@ export interface SelfHelpGuide {
 // it is the one "This fixed it" can close.
 export interface SelfHelpSuggestion extends SelfHelpGuide {
   ticketId: string | null;
+  // When the "did the tips help?" reminder for that request is due on the demo clock, if one is still scheduled.
+  checkInAt: string | null;
 }
 
 export type SelfHelpRating = 'helpful' | 'not_helpful' | 'fixed_it';

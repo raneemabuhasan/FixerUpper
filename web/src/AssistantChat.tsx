@@ -89,7 +89,7 @@ export function AssistantChat({ residentId, onSaved, onBusyChange, disabled }: P
       setGuides(previous => {
         const kept = (restarted ? [] : previous).map(guide => {
           const update = fresh.find(f => f.id === guide.id);
-          return update?.ticketId && !guide.ticketId ? { ...guide, ticketId: update.ticketId } : guide;
+          return update?.ticketId && !guide.ticketId ? { ...guide, ticketId: update.ticketId, checkInAt: update.checkInAt } : guide;
         });
         return [...kept, ...fresh.filter(guide => !kept.some(g => g.id === guide.id))];
       });
