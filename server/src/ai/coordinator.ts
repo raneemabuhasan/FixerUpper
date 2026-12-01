@@ -83,6 +83,9 @@ function checkReply(db: DB, convo: Conversation, raw: unknown): { reply: ModelRe
   if (!parsed.success) return { error: `Invalid reply: ${parsed.error.issues.map(i => `${i.path.join('.')}: ${i.message}`).join('; ')}` };
   const reply = parsed.data;
   if (reply.intent === 'propose_duplicate') {
+    // Only the coordinator can follow a duplicate question through: baseline has no yes/no buttons or link tool,
+    // so a question there would leave the resident stuck.
+    if (convo.mode !== 'coordinator') return { error: 'This assistant cannot ask about existing requests. File the issue or reply with another intent.' };
     const id = reply.proposedDuplicateTicketId;
     if (!id) return { error: 'intent "propose_duplicate" needs proposedDuplicateTicketId.' };
     if (convo.rejectedDuplicateIds.has(id)) return { error: `The resident already said this is not the same issue as ${id}.` };
