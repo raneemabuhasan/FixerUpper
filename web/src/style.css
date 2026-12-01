@@ -1826,3 +1826,14 @@ aside span {
   .activity-timeline-expanded { animation: none; }
   .activity-timeline-chevron { transition: none; }
 }
+
+.assistant-chat { margin-bottom: 1.5rem; }
+.assistant-messages { max-height: 24rem; overflow-y: auto; }
+.assistant-message { padding: .75rem 1rem; margin: .75rem 0; border-left: 3px solid currentColor; }
+.assistant-message.resident { margin-left: 1.5rem; }
+.assistant-message p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.assistant-chat textarea { width: 100%; min-height: 6rem; margin: .5rem 0 1rem; }
+.assistant-chat .notice { margin: 1rem 0; }
+.assistant-outcomes { margin: 1rem 0; }
+.assistant-outcomes li { margin: .5rem 0; overflow-wrap: anywhere; }
+.assistant-safety { font-weight: 600; }
