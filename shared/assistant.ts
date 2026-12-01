@@ -59,6 +59,13 @@ export interface SelfHelpFeedbackResult {
   ticket: Ticket | null;
 }
 
+// GET /api/assistant/self-help/summary, for the staff tips page.
+export interface SelfHelpSummary {
+  guides: { guideId: string; title: string; helpful: number; notHelpful: number; fixedIt: number; requestsClosed: number }[];
+  residentsWithTipsOff: number;
+  checkIns: { scheduled: number; sent: number };
+}
+
 export interface SelfHelpPreference {
   enabled: boolean;
 }

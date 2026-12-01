@@ -10,6 +10,7 @@ import { RequestList } from './RequestList';
 import { RequestTabs } from './RequestTabs';
 import { ProfileMenu } from './ProfileMenu';
 import { Signin } from './Signin';
+import { StaffTipsPage } from './StaffTipsPage';
 import { ActivityTimeline } from './ActivityTimeline';
 import { getSavedTheme, ThemeToggle } from './ThemeToggle';
 import type { Theme } from './ThemeToggle';
@@ -363,6 +364,7 @@ createRoot(document.getElementById('root')!).render(<BrowserRouter>
     <Route path="/app/requests" element={<Workspace />} />
     <Route path="/app/new" element={<Workspace />} />
     <Route path="/app/requests/:id" element={<Workspace />} />
+    <Route path="/staff/tips" element={<StaffTipsPage />} />
     <Route path="*" element={<Navigate to="/" />} />
   </Routes>
 </BrowserRouter>);

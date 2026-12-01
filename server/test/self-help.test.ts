@@ -149,15 +149,17 @@ describe('tip feedback, turning tips off, and "This fixed it"', () => {
     expect((await feedback({ guideId: 'slow-drain', rating: 'helpful' })).body).toEqual({ recorded: true, ticket: null });
     await feedback({ guideId: 'slow-drain', rating: 'not_helpful' });
     await feedback({ guideId: 'toilet', rating: 'helpful' }, 'mina');
-    const summary = await request(app).get('/api/assistant/self-help/summary');
-    expect(summary.body).toEqual({
-      ratings: [
-        { guideId: 'slow-drain', rating: 'helpful', count: 1 },
-        { guideId: 'slow-drain', rating: 'not_helpful', count: 1 },
-        { guideId: 'toilet', rating: 'helpful', count: 1 },
-      ],
-      residentsWithTipsOff: 0,
-    });
+    await fileSinkTicket();
+    await feedback({ guideId: 'slow-drain', rating: 'fixed_it', ticketId: 'RES-104' });
+    await feedback({ guideId: 'slow-drain', rating: 'fixed_it' });
+    const summary = (await request(app).get('/api/assistant/self-help/summary')).body;
+    const row = (id: string) => summary.guides.find((g: { guideId: string }) => g.guideId === id);
+    expect(row('slow-drain')).toEqual({ guideId: 'slow-drain', title: 'Slow or clogged drain', helpful: 1, notHelpful: 1, fixedIt: 2, requestsClosed: 1 });
+    expect(row('toilet')).toMatchObject({ helpful: 1, notHelpful: 0, fixedIt: 0, requestsClosed: 0 });
+    expect(row('heat-or-ac')).toMatchObject({ helpful: 0, notHelpful: 0, fixedIt: 0 });
+    expect(summary.guides).toHaveLength(7);
+    expect(summary.residentsWithTipsOff).toBe(0);
+    expect(summary.checkIns).toEqual({ scheduled: 1, sent: 0 });
   });
 
   it('rejects unknown tips, and a request with anything but "fixed_it"', async () => {

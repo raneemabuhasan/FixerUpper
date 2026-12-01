@@ -1,5 +1,5 @@
 // Resident feedback on "while you wait" tips, the per-resident on/off setting, and "This fixed it".
-import type { SelfHelpRating } from '../../../shared/assistant.ts';
+import type { SelfHelpRating, SelfHelpSummary } from '../../../shared/assistant.ts';
 import { getNow } from '../db/clock.ts';
 import { transaction, type DB } from '../db/connection.ts';
 import { getResident } from '../db/people.ts';
@@ -7,7 +7,7 @@ import { WorkflowError } from '../workflow/errors.ts';
 import { isTerminal } from '../workflow/status.ts';
 import { scheduleFollowUp } from '../workflow/followups.service.ts';
 import { getResidentTicket, residentAction, type TicketView } from '../workflow/tickets.service.ts';
-import { GUIDE_IDS } from './selfHelp.ts';
+import { GUIDES, GUIDE_IDS } from './selfHelp.ts';
 
 export const FIXED_BY_RESIDENT_REASON = 'Fixed it with the while-you-wait tips.';
 
@@ -78,11 +78,27 @@ export function recordSelfHelpFeedback(
   });
 }
 
-// Counts per guide, for Dev 4's evaluation.
-export function selfHelpFeedbackSummary(db: DB) {
+// Per-tip feedback for the staff page and Dev 4's evaluation. Every tip is listed, including ones nobody rated yet.
+export function selfHelpFeedbackSummary(db: DB): SelfHelpSummary {
   const rows = db.prepare(
-    'SELECT guide_id AS guideId, rating, COUNT(*) AS count FROM self_help_feedback GROUP BY guide_id, rating ORDER BY guide_id, rating',
-  ).all() as { guideId: string; rating: SelfHelpRating; count: number }[];
-  const optedOut = (db.prepare('SELECT COUNT(*) AS n FROM self_help_opt_outs').get() as { n: number }).n;
-  return { ratings: rows, residentsWithTipsOff: optedOut };
+    'SELECT guide_id AS guideId, rating, COUNT(*) AS count, COUNT(ticket_id) AS closed FROM self_help_feedback GROUP BY guide_id, rating',
+  ).all() as { guideId: string; rating: SelfHelpRating; count: number; closed: number }[];
+  const count = (id: string, rating: SelfHelpRating) => rows.find(r => r.guideId === id && r.rating === rating)?.count ?? 0;
+  const guides = GUIDES.map(g => ({
+    guideId: g.id,
+    title: g.title,
+    helpful: count(g.id, 'helpful'),
+    notHelpful: count(g.id, 'not_helpful'),
+    fixedIt: count(g.id, 'fixed_it'),
+    requestsClosed: rows.find(r => r.guideId === g.id && r.rating === 'fixed_it')?.closed ?? 0,
+  }));
+  const n = (sql: string, ...args: string[]) => (db.prepare(sql).get(...args) as { n: number }).n;
+  return {
+    guides,
+    residentsWithTipsOff: n('SELECT COUNT(*) AS n FROM self_help_opt_outs'),
+    checkIns: {
+      scheduled: n('SELECT COUNT(*) AS n FROM follow_ups WHERE created_by_id = ?', CHECK_IN_SOURCE.id),
+      sent: n('SELECT COUNT(*) AS n FROM follow_ups WHERE created_by_id = ? AND processed_at IS NOT NULL', CHECK_IN_SOURCE.id),
+    },
+  };
 }

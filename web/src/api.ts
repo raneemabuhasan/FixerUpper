@@ -1,6 +1,6 @@
 import type { Ticket } from '../../shared/types';
 import type {
-  AssistantInput, AssistantPartial, AssistantStatus, AssistantTurn, SelfHelpFeedbackInput, SelfHelpFeedbackResult, SelfHelpPreference,
+  AssistantInput, AssistantPartial, AssistantStatus, AssistantTurn, SelfHelpFeedbackInput, SelfHelpFeedbackResult, SelfHelpPreference, SelfHelpSummary,
 } from '../../shared/assistant';
 
 export class ApiError extends Error {
@@ -54,6 +54,9 @@ export const api = {
   },
   selfHelpFeedback(residentId: string, input: SelfHelpFeedbackInput) {
     return request<SelfHelpFeedbackResult>(`/residents/${encodeURIComponent(residentId)}/assistant/self-help/feedback`, input);
+  },
+  selfHelpSummary() {
+    return request<SelfHelpSummary>('/assistant/self-help/summary');
   },
   list(residentId: string) {
     return request<Ticket[]>(ticketsPath(residentId));

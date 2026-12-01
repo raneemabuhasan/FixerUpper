@@ -1,0 +1,17 @@
+/* Staff page for "while you wait" tip feedback (Dev 3). */
+.staff-tips { max-width: 960px; margin: 0 auto; padding: 1.5rem; }
+.staff-tips-header { display: flex; align-items: center; gap: .75rem; margin-bottom: 1.5rem; }
+.staff-tips-badge { font-size: .75rem; letter-spacing: .08em; padding: .2rem .5rem; border: 1px solid currentColor; border-radius: 999px; }
+.staff-tips-title-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.staff-tips-title-row h1 { margin: 0; }
+.staff-tips-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem; margin: 1.5rem 0; }
+.staff-tips-stats div { display: flex; flex-direction: column; gap: .25rem; padding: .75rem 1rem; border: 1px solid #d7dbe2; border-radius: .75rem; }
+.staff-tips-stats strong { font-size: 1.6rem; }
+.staff-tips-stats span { font-size: .85rem; opacity: .75; }
+.staff-tips-table-wrap { overflow-x: auto; }
+.staff-tips-table { width: 100%; border-collapse: collapse; }
+.staff-tips-table th, .staff-tips-table td { padding: .6rem .75rem; border-bottom: 1px solid #e3e6eb; text-align: right; }
+.staff-tips-table th:first-child { text-align: left; font-weight: 500; }
+.staff-tips-table thead th { font-size: .85rem; font-weight: 600; }
+.staff-tips-note { margin-top: 1rem; font-size: .85rem; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
