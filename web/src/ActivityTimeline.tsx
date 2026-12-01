@@ -17,9 +17,7 @@ function EventIcon({ event }: { event: ActivityEvent }) {
 
 function formatTime(at: string) {
   const date = new Date(at);
-  const today = date.toDateString() === new Date().toDateString();
-  const time = date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-  return today ? `Today, ${time}` : date.toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return date.toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
 export function ActivityTimeline({ tickets }: { tickets: Ticket[] }) {
@@ -36,13 +34,12 @@ export function ActivityTimeline({ tickets }: { tickets: Ticket[] }) {
         <summary>
           <span className="activity-timeline-title">{ticket.title}</span>
           <svg className="activity-timeline-chevron" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m5 8 5 5 5-5" /></svg>
-          <time dateTime={event.at} title={new Date(event.at).toLocaleString()}>{formatTime(event.at)}</time>
-          <span className="activity-timeline-label">{eventLabel(event)}</span>
-          <span className="activity-timeline-preview">{event.text}</span>
+          <time dateTime={ticket.events[0].at} title="Submitted">{formatTime(ticket.events[0].at)}</time>
         </summary>
         <div className="activity-timeline-expanded">
+          <p className="activity-timeline-label">{eventLabel(event)}</p>
           <p>{event.text}</p>
-          <Link to={`/app/requests/${ticket.id}`}>Open request · {ticket.id}</Link>
+          <Link to={`/app/requests/${ticket.id}`}>Open request</Link>
         </div>
       </details>
     </li>)}

@@ -654,6 +654,38 @@ aside span {
   margin-left: 15px;
 }
 
+.requests-heading {
+  padding-bottom: 18px;
+  border-bottom: 1px solid #dce3ed;
+  flex-shrink: 0;
+}
+
+.requests-heading-copy {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.requests-heading .count {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.requests-heading .count span {
+  margin-left: 0;
+  line-height: 1.5;
+}
+
+.workspace[data-theme='dark'] .requests-heading {
+  border-bottom-color: #334155;
+}
+
 .ticket {
   display: flex;
   align-items: center;
@@ -1124,13 +1156,18 @@ aside span {
     padding: 24px;
   }
 
+  .overview-content .dashboard-grid > .activity {
+    align-self: start;
+    max-height: 100%;
+  }
+
   .overview-content .card-heading,
   .overview-content .count {
     flex-shrink: 0;
   }
 
   .overview-content .count {
-    margin: 16px 0 0;
+    margin: 0;
     font-size: 48px;
   }
 
@@ -1259,7 +1296,6 @@ aside span {
   border: 1px solid #dce3ed;
   border-radius: 14px;
   box-shadow: 0 12px 40px #14233a26;
-  animation: theme-icon-in .15s ease;
 }
 
 .account-menu-heading {
@@ -1653,7 +1689,7 @@ aside span {
 .activity-timeline {
   list-style: none;
   padding: 4px;
-  margin: 22px 0 0;
+  margin: 18px 0 0;
 }
 
 .activity-timeline-item {
@@ -1690,7 +1726,7 @@ aside span {
 
 .activity-timeline-details {
   min-width: 0;
-  padding-bottom: 24px;
+  padding-bottom: 18px;
 }
 
 .activity-timeline-item:last-child .activity-timeline-details {
@@ -1729,8 +1765,7 @@ aside span {
 }
 
 .activity-timeline-details time,
-.activity-timeline-label,
-.activity-timeline-preview {
+.activity-timeline-label {
   grid-column: 1 / -1;
   color: #64748b;
   font-size: 11px;
@@ -1741,19 +1776,6 @@ aside span {
   color: #426899;
   font-weight: 600;
   margin-top: 3px;
-}
-
-.activity-timeline-preview {
-  font-size: 12px;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-}
-
-.activity-timeline-details[open] .activity-timeline-preview {
-  display: none;
 }
 
 .activity-timeline-chevron {
@@ -1796,7 +1818,7 @@ aside span {
   background: #3a5273;
 }
 
-.workspace[data-theme='dark'] :is(.activity-timeline-details time, .activity-timeline-preview, .activity-timeline-chevron) {
+.workspace[data-theme='dark'] :is(.activity-timeline-details time, .activity-timeline-chevron) {
   color: #a9b6c9;
 }
 
