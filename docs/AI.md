@@ -147,6 +147,17 @@ These run in code, so they work even when the model doesn't follow instructions:
 
 ## For Dev 4: baseline and evaluation
 
+### Running the 12 scenarios
+
+`npm run ai:eval` runs all 12 scenarios against the real model in both coordinator and baseline mode, each on a fresh copy of the demo data (your local data is not touched). It prints PASS or FAIL per scenario and writes `eval-results/<time>/results.csv` (one row per scenario and mode, for the results sheet) and `summary.md` (totals, the comparison table, and full transcripts).
+
+- Options: `npm run ai:eval -- --mode coordinator` (or `baseline`), `npm run ai:eval -- --only 3,5`.
+- The scenarios live in `server/src/ai/eval/scenarios.ts`, one per category in the plan: new request, clarification, duplicate handling, separate issues, unrelated issues, worker claims without resident approval, unsuccessful repair, inspected-only visit, no resident response, contradictory updates, safety escalation, and model errors. Edit the messages or expectations there.
+- A simulated resident answers duplicate questions: "Yes, same issue" only for the request the scenario expects, "No" for anything else.
+- Measured per run: false resolutions, extra requests (duplicates), missing requests (merged issues), missed clarifications, wrong duplicate suggestions, failures shown as success, hazards not escalated, outage recovery, and reminder count.
+- A full run is roughly 60 to 100 model calls. `eval-results/` is ignored by Git.
+
+
 - **Baseline**: send `"mode": "baseline"`. The model gets only `create_ticket` and files a ticket from every maintenance message. It doesn't ask questions, check for duplicates or escalate. Use it for the baseline comparison across the 12 scenarios.
 - **Scenario coverage**: `server/test/ai.test.ts` has a scripted version of each AI behavior: intake, clarification, duplicate proposal, yes and no decisions, the model linking on its own guess, tool failures, unknown tools such as a resolve attempt, another resident's ticket, outages before and after a save, hazards, baseline, and reset. The scripted outputs there show the exact shapes the real model produces.
 - **Count for the results sheet**:

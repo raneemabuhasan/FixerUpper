@@ -5,3 +5,6 @@ dist/
 FixerUpperPlan.docx
 resident-reference.*
 server/data/
+
+# AI evaluation runs (npm run ai:eval). Copy the numbers you need into the results sheet.
+eval-results/

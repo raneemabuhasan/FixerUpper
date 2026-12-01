@@ -11,7 +11,8 @@
     "test:server": "vitest run --dir server",
     "typecheck:server": "tsc -p server",
     "db:reset": "tsx server/src/db/reset.ts",
-    "ai:smoke": "tsx server/src/ai/smoke.ts"
+    "ai:smoke": "tsx server/src/ai/smoke.ts",
+    "ai:eval": "tsx server/src/ai/eval/run.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
