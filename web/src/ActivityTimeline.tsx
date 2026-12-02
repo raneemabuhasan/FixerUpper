@@ -1,14 +1,20 @@
+import { activityStatus, ACTIVITY_STATUS_LABELS } from '../../shared/activity';
 import { Link } from 'react-router-dom';
 import type { ActivityEvent, Ticket } from '../../shared/types';
 
 function eventLabel(event: ActivityEvent) {
+  const status = activityStatus(event);
+  if (status) return ACTIVITY_STATUS_LABELS[status];
   if (event.kind === 'worker') return 'Maintenance update';
   if (event.kind === 'system') return 'Request update';
   return event.text === 'Resident confirmed the repair.' ? 'Repair confirmed' : 'Resident update';
 }
 
 function EventIcon({ event }: { event: ActivityEvent }) {
-  const path = event.text === 'Resident confirmed the repair.' ? 'm5 12 4 4L19 6'
+  const status = activityStatus(event);
+  const path = status === 'cancelled' ? 'M6 6l12 12M18 6 6 18'
+    : status === 'completed' ? 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM7.5 12l3 3 6-6'
+      : status === 'confirmation' ? 'M20 7v5h-5M20 12a8 8 0 1 0-2.3 5.7M20 12a8 8 0 0 0-2.3-5.7'
     : event.kind === 'worker' ? 'm14 6 4 4M5 19l9-9M14 6a5 5 0 0 0 6 6L22 5l-4 2-1-4-3 3ZM3 17l4 4'
       : event.kind === 'resident' ? 'M20 21v-2a7 7 0 0 0-14 0v2M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z'
         : 'M12 8v4l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z';
@@ -29,15 +35,18 @@ export function ActivityTimeline({ tickets }: { tickets: Ticket[] }) {
 
   return <ol className="activity-timeline" aria-label="Latest request updates">
     {items.map(({ ticket, event, index }) => <li className="activity-timeline-item" key={`${ticket.id}-${index}`}>
-      <div className="activity-timeline-rail" aria-hidden="true"><span className="activity-timeline-node"><EventIcon event={event} /></span></div>
+      <div className="activity-timeline-rail" aria-hidden="true"><span className={`activity-timeline-node${activityStatus(event) ? ` status-${activityStatus(event)}` : ''}`}><EventIcon event={event} /></span></div>
       <details className="activity-timeline-details">
         <summary>
           <span className="activity-timeline-title">{ticket.title}</span>
           <svg className="activity-timeline-chevron" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m5 8 5 5 5-5" /></svg>
-          <time dateTime={ticket.events[0].at} title="Submitted">{formatTime(ticket.events[0].at)}</time>
+          <span className="activity-timeline-meta">
+            {activityStatus(event) && <><span className={`activity-status-label status-${activityStatus(event)}`}>{ACTIVITY_STATUS_LABELS[activityStatus(event)!]}</span><span aria-hidden="true"> · </span></>}
+            <time dateTime={event.at}>{formatTime(event.at)}</time>
+          </span>
         </summary>
         <div className="activity-timeline-expanded">
-          <p className="activity-timeline-label">{eventLabel(event)}</p>
+          {!activityStatus(event) && <p className="activity-timeline-label">{eventLabel(event)}</p>}
           <p>{event.text}</p>
           <Link to={`/app/requests/${ticket.id}`}>Open request</Link>
         </div>

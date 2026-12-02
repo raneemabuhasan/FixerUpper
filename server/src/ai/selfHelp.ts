@@ -1,5 +1,6 @@
 // Vetted "while you wait" guides. The server picks them by matching the issue text; the model never writes
 // repair steps. Steps are low-risk things a tenant can safely do; the actual repair stays with maintenance.
+import { detectHazards } from './hazards.ts';
 import type { SelfHelpGuide } from '../../../shared/assistant.ts';
 
 interface GuideRule {
@@ -18,7 +19,7 @@ const GET_HELP = [
 // Most specific first: a dishwasher that won't drain should get the dishwasher guide, not the drain one.
 const RULES: GuideRule[] = [
   {
-    matches: t => /\bdishwasher\b/.test(t),
+    matches: t => /\bdishwasher\b/.test(t) && /\b(not draining|won't drain|will not drain|doesn't drain|standing water|full of water)\b/.test(t),
     guide: {
       id: 'dishwasher-not-draining',
       title: 'Dishwasher not draining',
@@ -34,7 +35,7 @@ const RULES: GuideRule[] = [
     },
   },
   {
-    matches: t => /\btoilets?\b/.test(t),
+    matches: t => /\btoilets?\b/.test(t) && /\b(clogged|blocked|keeps running|constantly running|running continuously|won't stop running)\b/.test(t),
     guide: {
       id: 'toilet',
       title: 'Toilet clogged or running',
@@ -49,7 +50,7 @@ const RULES: GuideRule[] = [
     },
   },
   {
-    matches: t => /\b(faucets?|taps?|spouts?)\b/.test(t),
+    matches: t => /\b(faucets?|taps?|spouts?)\b/.test(t) && /\b(drip\w*|leak\w*)\b/.test(t),
     guide: {
       id: 'dripping-faucet',
       title: 'Dripping faucet',
@@ -64,7 +65,7 @@ const RULES: GuideRule[] = [
     },
   },
   {
-    matches: t => /\b(drains?|draining|clog|clogged|backed up|backing up)\b/.test(t) && /\b(sink|tub|shower|bath|bathtub)\b/.test(t),
+    matches: t => /\b(clogged|blocked|not draining|won't drain|will not drain|doesn't drain|drain\w* (really |very )?slow\w*|slow\w* drain\w*)\b/.test(t) && /\b(sink|tub|shower|bath|bathtub)\b/.test(t),
     guide: {
       id: 'slow-drain',
       title: 'Slow or clogged drain',
@@ -79,7 +80,7 @@ const RULES: GuideRule[] = [
     },
   },
   {
-    matches: t => /\b(leak|leaks|leaking|leaky|water stain|wet spot|dripping from the ceiling)\b/.test(t),
+    matches: t => /\b(leak|leaks|leaking|leaky)\b/.test(t) && /\b(small|minor|slight|slow)\b/.test(t) && /\b(sink|pipe|toilet)\b/.test(t),
     onlyIfNoOther: true,
     guide: {
       id: 'water-leak',
@@ -95,7 +96,7 @@ const RULES: GuideRule[] = [
     },
   },
   {
-    matches: t => /\b(cabinets?|cupboards?)\b/.test(t),
+    matches: t => /\b(cabinets?|cupboards?)\b/.test(t) && /\b(stick\w*|stuck|hard to open|hard to close)\b/.test(t),
     guide: {
       id: 'sticking-cabinet-door',
       title: 'Sticking cabinet door',
@@ -110,7 +111,7 @@ const RULES: GuideRule[] = [
     },
   },
   {
-    matches: t => /\b(no heat|heat(ing|er)? (is )?(not|isn't|won't|doesn't)|radiator|furnace|thermostat|air condition(er|ing)|a\/c|\bac\b)/.test(t),
+    matches: t => /\bthermostat\b/.test(t) && /\b(blank|batter(y|ies)|wrong (mode|setting))\b/.test(t),
     guide: {
       id: 'heat-or-ac',
       title: 'Heat or air conditioning not working',
@@ -131,12 +132,30 @@ export const MAX_GUIDES = 2;
 export const GUIDES: readonly SelfHelpGuide[] = RULES.map(r => r.guide);
 export const GUIDE_IDS: ReadonlySet<string> = new Set(GUIDES.map(g => g.id));
 
-// Guides that match the issue text, most specific first, at most MAX_GUIDES.
+// Conservative eligibility gate: serious, structural, service-wide, and specialist work stays with maintenance.
+// Negated severity phrases are removed so "not overflowing" can still receive minor clog tips.
+export function suppressSelfHelp(texts: string[]): boolean {
+  const text = texts.join(' ').toLowerCase().replace(/[’]/g, "'");
+  const context = text.replace(/\b(?:no|not|without) (?:any )?(?:overflow(?:ing)?|flood(?:ing)?|sparks?|smoke|gas smell|sewage)\b/g, ' ');
+  return detectHazards(context).length > 0 || [
+    /\b(overflow\w*|sewage|wastewater|electrical|wiring|breaker|short circuit|mold|mould)\b/,
+    /\b(ceiling|wall)\b[^.!?]*\b(leak\w*|stain\w*|wet|water|crack\w*)\b|\b(leak\w*|water stain|wet spot)\b[^.!?]*\b(ceiling|wall)\b/,
+    /\b(crack\w*|shatter\w*|detach\w*|fell|fallen|hanging loose|coming off|falling off|broken hinge|burst)\b/,
+    /\b(water|leak)\b[^.!?]*\b(floor|outlet|electric|rapid\w*|spread\w*|heavy|severe)\b/,
+    /\b(no heat|no hot water|no water|power outage|whole building|entire building|multiple (drains|fixtures)|only toilet)\b/,
+    /\b(heat|heating|furnace|air conditioning|ac)\b[^.!?]*\b(not working|isn't working|stopped working|broken|won't (work|start|turn on))\b/,
+    /\b(can't|cannot|unable to|not comfortable|don't feel safe)\b[^.!?]*\b(reach|try|repair|fix|do (it|this)|access)\b/,
+    /\b(already|tried)\b[^.!?]*\b(plung\w*|filter|steps|tips|thermostat|batteries)\b/,
+  ].some(pattern => pattern.test(context));
+}
+
+// Guides require both a supported fixture and a matching minor symptom.
 // The coordinator never calls this for hazards: those get only the fixed safety message.
 export function findSelfHelp(texts: string[]): SelfHelpGuide[] {
+  if (suppressSelfHelp(texts)) return [];
   const found: SelfHelpGuide[] = [];
   for (const text of texts) {
-    const t = text.toLowerCase();
+    const t = text.toLowerCase().replace(/[’]/g, "'");
     for (const rule of RULES) {
       if (found.length >= MAX_GUIDES) return found;
       if (rule.onlyIfNoOther && found.length > 0) continue;

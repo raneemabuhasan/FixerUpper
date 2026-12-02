@@ -1,3 +1,4 @@
+import { getReportingHistory } from '../ai/reportingHistory.ts';
 import { Router } from 'express';
 import { z } from 'zod';
 import type { DB } from '../db/connection.ts';
@@ -28,6 +29,11 @@ export function residentRoutes(db: DB) {
   r.get('/residents/:residentId/tickets/:id', (req, res) => {
     const { residentId, id } = params(req, 'residentId', 'id');
     res.json(getResidentTicket(db, residentId, id));
+  });
+
+  r.get('/residents/:residentId/tickets/:id/reporting-history', (req, res) => {
+    const { residentId, id } = params(req, 'residentId', 'id');
+    res.json(getReportingHistory(db, residentId, id));
   });
 
   r.post('/residents/:residentId/tickets', (req, res) => {

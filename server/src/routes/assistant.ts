@@ -1,3 +1,4 @@
+import { saveReportingTurn } from '../ai/reportingHistory.ts';
 import { DemoModel } from '../ai/demo-model.ts';
 import { Router } from 'express';
 import { z } from 'zod';
@@ -47,12 +48,17 @@ export function assistantRoutes(db: DB, model: ModelClient | null, store = new C
   });
 
   r.post('/residents/:residentId/assistant/messages', async (req, res, next) => {
+    const { residentId } = params(req, 'residentId');
+    let input: ReturnType<typeof messageBody.parse> | undefined;
     try {
-      const { residentId } = params(req, 'residentId');
-      const input = body(req, messageBody);
-      res.json(await runTurn(db, input.demo ? demoModel : model, input.demo ? demoStore : store, residentId, input));
+      input = body(req, messageBody);
+      const result = await runTurn(db, input.demo ? demoModel : model, input.demo ? demoStore : store, residentId, input);
+      saveReportingTurn(db, residentId, input, result, result.reply.message);
+      res.json(result);
     } catch (err) {
       if (err instanceof AssistantError) {
+        if (input && err.partial?.conversationId && err.code !== 'BUSY')
+          saveReportingTurn(db, residentId, input, err.partial, err.message);
         res.status(STATUS[err.code]).json({ error: { code: err.code, message: err.message }, ...(err.partial ?? {}) });
         return;
       }

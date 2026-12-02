@@ -7,6 +7,8 @@ export interface Resident {
 }
 
 export interface ActivityEvent {
+  // Backend event identity drives history icons, independently of the current ticket status.
+  type?: string;
   at: string;
   text: string;
   kind: 'resident' | 'worker' | 'system';
@@ -34,4 +36,11 @@ export interface ToolOutcome {
   name: string;
   success: boolean;
   explanation: string;
+}
+
+// Archived resident-facing messages; historical controls are never replayed.
+export interface ReportingConversation {
+  id: string;
+  createdAt: string;
+  messages: { role: 'resident' | 'assistant'; text: string; at: string }[];
 }

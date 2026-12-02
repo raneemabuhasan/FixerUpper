@@ -72,17 +72,26 @@ export function SelfHelpTips({ residentId, guides, disabled, onSaved, onTurnOff 
   const busy = disabled || working;
 
   return <section className="assistant-self-help" aria-labelledby="self-help-heading">
-    <h3 id="self-help-heading">While you wait</h3>
-    <p className="muted">General tips, not a repair. Maintenance still handles your request.</p>
-    {guides.map((guide, index) => {
+    <div className="self-help-heading">
+      <h2 id="self-help-heading">While you wait</h2>
+      <span className="muted">Optional tips</span>
+    </div>
+    {guides.map(guide => {
       const key = selfHelpKey(guide);
       const state = stateOf(key);
-      return <details key={key} open={index === guides.length - 1}>
-        <summary>{guide.title}</summary>
-        {guide.ticketId && <p className="muted">Request {guide.ticketId}</p>}
+      return <details key={key} className="self-help-guide">
+        <summary>
+          <span className="self-help-guide-heading">
+            <span className="self-help-guide-title">{guide.title}</span>
+            {guide.ticketId && <span className="muted self-help-request">Request {guide.ticketId}</span>}
+            <span className="self-help-description">Safe steps you can try while maintenance reviews your request.</span>
+          </span>
+          <span className="self-help-toggle"><span className="show-tips">Show tips</span><span className="hide-tips">Hide tips</span><span className="self-help-chevron" aria-hidden="true">⌄</span></span>
+        </summary>
+        <div className="self-help-body">
+        <p className="muted self-help-intro">These steps are optional. Maintenance still handles your request.</p>
         <ol>{guide.steps.map(step => <li key={step}>{step}</li>)}</ol>
-        <p><strong>Stop and tell us if:</strong> {guide.stopIf}</p>
-        <ul className="muted">{guide.getHelp.map(line => <li key={line}>{line}</li>)}</ul>
+        <div className="self-help-safety"><strong>Stop and tell us if</strong><p>{guide.stopIf}</p></div>
 
         {state.fix === 'fixed' ? <p role="status" className="self-help-done">
           {state.closedTicketId
@@ -96,6 +105,7 @@ export function SelfHelpTips({ residentId, guides, disabled, onSaved, onTurnOff 
               <button type="button" className="secondary" disabled={busy} onClick={() => rate(guide, 'helpful')}>Helpful</button>
               <button type="button" className="secondary" disabled={busy} onClick={() => rate(guide, 'not_helpful')}>Not helpful</button>
             </div>}
+          <div className="self-help-resolution">
           {state.fix === 'confirm' && guide.ticketId ? <div className="notice">
             <p>Close request <strong>{guide.ticketId}</strong>? It stays in your history as fixed by you, and maintenance won't come out for it.</p>
             <button type="button" disabled={busy} onClick={() => fixed(guide)}>Yes, close it</button>
@@ -103,20 +113,23 @@ export function SelfHelpTips({ residentId, guides, disabled, onSaved, onTurnOff 
           </div> : <button type="button" disabled={busy} onClick={() => (guide.ticketId ? update(key, { fix: 'confirm' }) : fixed(guide))}>
             This fixed it
           </button>}
+          </div>
         </div>}
         {guide.checkInAt && state.fix !== 'fixed' && <p className="muted self-help-check-in">
           We'll check in on {formatWhen(guide.checkInAt)} to see if this helped.
         </p>}
         {state.error && <p role="alert" className="notice">{state.error}</p>}
+        </div>
       </details>;
     })}
     <div className="self-help-footer">
-      <button type="button" className="link-button" disabled={busy} onClick={turnOff}>Don't show me tips</button>
+      <ul className="muted self-help-guidance">{[...new Set(guides.flatMap(guide => guide.getHelp))].filter(line => !line.startsWith('Track this request')).map(line => <li key={line}>{line}</li>)}</ul>
+      <button type="button" className="link-button" disabled={busy} onClick={turnOff}>Turn off tips</button>
       {turnOffError && <p role="alert" className="notice">{turnOffError}</p>}
     </div>
   </section>;
 }
 
 function formatWhen(iso: string): string {
-  return new Date(iso).toLocaleString([], { weekday: 'long', hour: 'numeric', minute: '2-digit' });
+  return new Date(iso).toLocaleString([], { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 }

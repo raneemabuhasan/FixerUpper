@@ -1,16 +1,58 @@
-/* "While you wait" tips in the resident chat (Dev 3). */
-.assistant-self-help { margin: 1rem 0; padding: .75rem 1rem; border: 1px solid currentColor; border-radius: .5rem; }
-.assistant-self-help h3 { margin: 0 0 .25rem; }
-.assistant-self-help details { margin: .75rem 0; }
-.assistant-self-help summary { cursor: pointer; font-weight: 600; }
-.assistant-self-help ol, .assistant-self-help ul { margin: .5rem 0 .5rem 1.25rem; }
-.assistant-self-help li { margin: .25rem 0; overflow-wrap: anywhere; }
-.self-help-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin: .75rem 0 0; }
-.self-help-rate { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
-.self-help-actions .notice { flex-basis: 100%; }
-.self-help-actions .notice button { margin-right: .5rem; }
-.self-help-done { font-weight: 600; margin: .75rem 0 0; }
-.self-help-footer { margin-top: .5rem; }
+/* Optional guides sit below the conversation, in the normal page flow. */
+.assistant-self-help { margin: 28px 0 0; }
+.self-help-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.self-help-heading h2 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -.02em; }
+.self-help-heading > span { font-size: 12px; }
+.self-help-guide { margin: 10px 0; border: 1px solid #dce3ed; border-radius: 14px; background: #fff; overflow: hidden; }
+.self-help-guide > summary { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 18px 20px; cursor: pointer; list-style: none; }
+.self-help-guide > summary::-webkit-details-marker { display: none; }
+.self-help-guide > summary:focus-visible { outline: 2px solid #355ed5; outline-offset: -3px; border-radius: 14px; }
+.self-help-guide-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 12px; min-width: 0; }
+.self-help-guide-title { font-size: 14px; font-weight: 600; }
+.self-help-request { font-size: 11px; }
+.self-help-description { flex-basis: 100%; font-size: 13px; line-height: 1.5; color: #64748b; }
+.self-help-toggle { display: flex; align-items: center; gap: 8px; white-space: nowrap; font-size: 12px; color: #3868d3; }
+.self-help-chevron { font-size: 18px; transition: transform .15s; }
+.self-help-guide .hide-tips { display: none; }
+.self-help-guide[open] .show-tips { display: none; }
+.self-help-guide[open] .hide-tips { display: inline; }
+.self-help-guide[open] .self-help-chevron { transform: rotate(180deg); }
+.self-help-body { border-top: 1px solid #e6ebf1; padding: 18px 20px 20px; font-size: 13px; line-height: 1.65; }
+.self-help-intro { margin: 0 0 14px; }
+.self-help-body ol { margin: 0; padding-left: 22px; }
+.self-help-body li { padding-left: 4px; margin: 8px 0; overflow-wrap: anywhere; }
+.self-help-safety { margin: 18px 0; padding: 12px 14px; background: #fff9ed; border-left: 3px solid #c18b32; border-radius: 4px 8px 8px 4px; }
+.self-help-safety strong { font-size: 12px; color: #846020; }
+.self-help-safety p { margin: 4px 0 0; }
+.self-help-actions { display: grid; gap: 16px; margin-top: 18px; }
+.self-help-rate { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.self-help-rate > span { margin-right: 4px; }
+.self-help-actions button { padding: 8px 12px; border-radius: 8px; font-size: 12px; }
+.self-help-rate button { border: 1px solid #dce3ed; }
+.self-help-resolution { border-top: 1px solid #e6ebf1; padding-top: 16px; }
+.self-help-resolution .notice { margin: 0; }
+.self-help-resolution .notice button { margin: 4px 8px 0 0; }
+.self-help-done { font-weight: 500; margin: 18px 0 0; color: #397353; }
+.self-help-footer { padding: 0 2px; }
+.self-help-guidance { margin: 14px 0; padding-left: 18px; font-size: 12px; line-height: 1.6; }
+.self-help-guidance li { margin: 5px 0; }
 .link-button { background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; }
 .link-button:disabled { cursor: default; opacity: .6; }
-.self-help-check-in { margin: .5rem 0 0; font-size: .9em; }
+.self-help-footer > .link-button { font-size: 12px; color: #64748b; }
+.self-help-check-in { margin: 16px 0 0; font-size: 12px; }
+.workspace[data-theme='dark'] .self-help-guide { background: #172231; border-color: #3a4b63; }
+.workspace[data-theme='dark'] :is(.self-help-body, .self-help-resolution) { border-color: #3a4b63; }
+.workspace[data-theme='dark'] :is(.self-help-description, .self-help-footer > .link-button) { color: #a9b6c9; }
+.workspace[data-theme='dark'] .self-help-toggle { color: #9cbcff; }
+.workspace[data-theme='dark'] .self-help-safety { background: #302c22; border-color: #ba924e; }
+.workspace[data-theme='dark'] .self-help-safety strong { color: #e1bd7a; }
+.workspace[data-theme='dark'] .self-help-rate button { border-color: #3a4b63; }
+.workspace[data-theme='dark'] .self-help-done { color: #a0d6b7; }
+@media (max-width: 600px) {
+  .self-help-guide > summary { padding: 16px; align-items: flex-start; gap: 12px; }
+  .self-help-guide-heading { display: grid; gap: 5px; }
+  .self-help-description { font-size: 12px; }
+  .self-help-body { padding: 16px; }
+  .self-help-toggle { font-size: 11px; }
+  .self-help-rate > span { flex-basis: 100%; }
+}

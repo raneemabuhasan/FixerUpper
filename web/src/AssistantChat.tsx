@@ -90,7 +90,7 @@ export function AssistantChat({ residentId, onSaved, onBusyChange, disabled }: P
       // Each guide shows once per chat; a replaced conversation starts with none. A guide first shown while the
       // assistant was still asking picks up the request filed for it later, so "This fixed it" can close it.
       const fresh = result.selfHelp ?? [];
-      setGuides(previous => mergeSelfHelp(restarted ? [] : previous, fresh));
+      setGuides(previous => result.selfHelpSuppressed ? [] : mergeSelfHelp(restarted ? [] : previous, fresh));
       setMessages(previous => [...(restarted ? [] : previous), { role: 'assistant', text: result.reply.message }]);
       await onSaved();
     } catch (e) {
@@ -127,7 +127,6 @@ export function AssistantChat({ residentId, onSaved, onBusyChange, disabled }: P
       <h1 id="assistant-heading">{messages.length ? 'Maintenance assistant' : 'What needs attention?'}</h1>
       {messages.length > 0 && <button type="button" className="secondary" disabled={busy} onClick={startOver}>New chat</button>}
     </div>
-    {messages.length === 0 && <p className="muted">Describe the issue. We’ll ask any follow-up questions and help submit your request.</p>}
     {!demo && available === null && <p role="status">Checking assistant availability…</p>}
     {demo && <div className="notice" role="status"><strong>Demo mode — scripted replies, no AI</strong><p>This demo asks for an issue, then its location. Tickets are really saved for maintenance review. Start a new chat for each request.</p><button disabled={busy} onClick={() => { startOver(); setDemo(false); }}>Exit demo</button></div>}
     {!demo && available === false && <div className="notice">
@@ -147,16 +146,11 @@ export function AssistantChat({ residentId, onSaved, onBusyChange, disabled }: P
       <button type="button" className="secondary" disabled={disabled || busy || (!demo && available !== true)} onClick={() => decide('reject_duplicate')}>No, different issue</button>
     </div>}
     {savedTickets.length > 0 && <nav className="chat-saved-requests" aria-label="Saved requests">{savedTickets.map(ticket => <Link className="chat-request-receipt" key={ticket.id} to={`/app/requests/${ticket.id}`}>
-      <span className="chat-receipt-label">Request saved</span>
+      <span className="chat-receipt-label"><span aria-hidden="true">✓</span> Request saved · {ticket.id}</span>
       <strong>{ticket.title}</strong>
       <span>View request <span aria-hidden="true">→</span></span>
     </Link>)}</nav>}
     {safety && <div role="alert" className="notice assistant-safety">{safety}</div>}
-    {!safety && tipsEnabled !== false && guides.length > 0 && <details className="chat-tips"><summary>While you wait</summary><SelfHelpTips key={conversationId ?? 'new'} residentId={residentId}
-      guides={guides} disabled={disabled || busy} onSaved={onSaved} onTurnOff={turnTipsOff} /></details>}
-    {tipsEnabled === false && <p className="muted self-help-off">
-      While-you-wait tips are off. <button type="button" className="link-button" disabled={busy} onClick={turnTipsOn}>Turn them back on</button>
-    </p>}
     {outcomes.some(outcome => !outcome.success) && <details className="assistant-outcomes">
       <summary>Request updates</summary>
       <ul>{outcomes.filter(outcome => !outcome.success).map((outcome, index) => <li key={index}>{outcome.success ? 'Completed: ' : 'Failed: '}{outcome.explanation}</li>)}</ul>
@@ -176,6 +170,11 @@ export function AssistantChat({ residentId, onSaved, onBusyChange, disabled }: P
       <button type="submit" className="chat-send" aria-label={busy ? 'Assistant is answering' : 'Send message'} disabled={(!demo && available !== true) || disabled || busy || !!pending || !text.trim()}><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M4.3977 8.98L19.2337 4.03C19.6883 3.88 20.1207 4.31 19.9691 4.77L15.0229 19.6C14.859 20.09 14.1828 20.14 13.951 19.68L10.8281 13.43C10.7718 13.32 10.6806 13.23 10.5681 13.17L4.3214 10.05C3.8581 9.82 3.9062 9.14 4.3977 8.98Z" /></svg></button>
     </form>
     </div>
+    {!safety && tipsEnabled !== false && guides.length > 0 && <SelfHelpTips key={conversationId ?? 'new'} residentId={residentId}
+      guides={guides} disabled={disabled || busy} onSaved={onSaved} onTurnOff={turnTipsOff} />}
+    {tipsEnabled === false && <p className="muted self-help-off">
+      While-you-wait tips are off. <button type="button" className="link-button" disabled={busy} onClick={turnTipsOn}>Turn them back on</button>
+    </p>}
   </section>;
 
   async function turnTipsOff() {
