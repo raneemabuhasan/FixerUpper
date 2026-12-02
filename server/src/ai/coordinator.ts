@@ -9,7 +9,7 @@ import { isTerminal } from '../workflow/status.ts';
 import { getResidentTicket, type TicketView } from '../workflow/tickets.service.ts';
 import { trimHistory, type AssistantMode, type Conversation, type ConversationStore } from './conversations.ts';
 import { HAZARD_NOT_ROUTED_MESSAGE, detectHazards } from './hazards.ts';
-import { findSelfHelp } from './selfHelp.ts';
+import { findSelfHelp, suppressSelfHelp } from './selfHelp.ts';
 import { ensureSelfHelpCheckIn, isSelfHelpEnabled } from './selfHelpFeedback.ts';
 import type { AssistantBlock, ChatTurn, ModelClient, UserBlock } from './model.ts';
 import {
@@ -265,8 +265,9 @@ export async function runTurn(db: DB, model: ModelClient | null, store: Conversa
     // Also never for residents who turned tips off. Each guide carries the request filed for it in this chat, if any,
     // so "This fixed it" can close it. Requests maintenance has already worked on are left to "Yes, resolved".
     const ticketText = (t: TicketView) => `${t.title} ${t.description} ${t.location}`;
+    const selfHelpSuppressed = hazards.length > 0 || suppressSelfHelp([reportText, typed, ...tickets.map(ticketText)]);
     const selfHelpFor = (): SelfHelpSuggestion[] => {
-      if (mode !== 'coordinator' || hazards.length || urgentRouted() || !SELF_HELP_INTENTS.has(reply!.intent)
+      if (mode !== 'coordinator' || selfHelpSuppressed || urgentRouted() || !SELF_HELP_INTENTS.has(reply!.intent)
         || !isSelfHelpEnabled(db, residentId)) return [];
       const savedIds = new Set(state.toolCalls.filter(c => c.success
         && (c.name === TOOL_NAMES.createTicket || c.name === TOOL_NAMES.linkConfirmedDuplicate)).map(c => c.ticketId));
@@ -300,6 +301,7 @@ export async function runTurn(db: DB, model: ModelClient | null, store: Conversa
       tickets,
       toolCalls: state.toolCalls,
       selfHelp: selfHelpFor(),
+      selfHelpSuppressed,
     };
   } finally {
     convo.confirmedDuplicate = null;

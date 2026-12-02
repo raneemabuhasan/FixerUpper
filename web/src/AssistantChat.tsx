@@ -4,6 +4,7 @@ import type { AssistantDecision, AssistantInput, AssistantPartial, AssistantTurn
 import { api, ApiError } from './api';
 import { SelfHelpTips } from './SelfHelpTips';
 import { mergeSelfHelp } from '../../shared/selfHelp';
+import { MessageScroller } from './MessageScroller';
 
 interface ChatMessage { role: 'resident' | 'assistant'; text: string }
 
@@ -27,7 +28,6 @@ export function AssistantChat({ residentId, onSaved, onBusyChange, disabled }: P
   const active = useRef(false);
   const locked = useRef(false);
   const statusVersion = useRef(0);
-  const end = useRef<HTMLDivElement>(null);
 
   async function checkAvailability() {
     const version = ++statusVersion.current;
@@ -48,8 +48,6 @@ export function AssistantChat({ residentId, onSaved, onBusyChange, disabled }: P
       .catch(() => { if (active.current) setTipsEnabled(true); });
     return () => { active.current = false; ++statusVersion.current; onBusyChange(false); };
   }, [residentId]);
-
-  useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }); }, [messages, error, safety]);
 
   // A new chat starts without tips.
   useEffect(() => { if (!conversationId) setGuides([]); }, [conversationId]);
@@ -92,7 +90,7 @@ export function AssistantChat({ residentId, onSaved, onBusyChange, disabled }: P
       // Each guide shows once per chat; a replaced conversation starts with none. A guide first shown while the
       // assistant was still asking picks up the request filed for it later, so "This fixed it" can close it.
       const fresh = result.selfHelp ?? [];
-      setGuides(previous => mergeSelfHelp(restarted ? [] : previous, fresh));
+      setGuides(previous => result.selfHelpSuppressed ? [] : mergeSelfHelp(restarted ? [] : previous, fresh));
       setMessages(previous => [...(restarted ? [] : previous), { role: 'assistant', text: result.reply.message }]);
       await onSaved();
     } catch (e) {
@@ -129,7 +127,6 @@ export function AssistantChat({ residentId, onSaved, onBusyChange, disabled }: P
       <h1 id="assistant-heading">{messages.length ? 'Maintenance assistant' : 'What needs attention?'}</h1>
       {messages.length > 0 && <button type="button" className="secondary" disabled={busy} onClick={startOver}>New chat</button>}
     </div>
-    <p className="muted">Describe the issue. We’ll ask any follow-up questions and help submit your request.</p>
     {!demo && available === null && <p role="status">Checking assistant availability…</p>}
     {demo && <div className="notice" role="status"><strong>Demo mode — scripted replies, no AI</strong><p>This demo asks for an issue, then its location. Tickets are really saved for maintenance review. Start a new chat for each request.</p><button disabled={busy} onClick={() => { startOver(); setDemo(false); }}>Exit demo</button></div>}
     {!demo && available === false && <div className="notice">
@@ -137,34 +134,33 @@ export function AssistantChat({ residentId, onSaved, onBusyChange, disabled }: P
       <button type="button" className="secondary" onClick={checkAvailability}>Check again</button>
       <button onClick={() => { startOver(); setDemo(true); }}>Try scripted demo</button>
     </div>}
-    <div className="assistant-messages" role="log" aria-label="Maintenance conversation" aria-live="polite" aria-relevant="additions text">
+    <div className={messages.length ? 'chat-panel' : undefined}>
+    {messages.length > 0 && <MessageScroller key={`${demo}-${conversationId ?? 'new'}`} busy={busy}>
       {messages.map((message, index) => <article key={index} className={`assistant-message ${message.role} ${messages[index - 1]?.role === message.role ? 'grouped' : ''} ${messages[index + 1]?.role === message.role ? 'continues' : ''}`}>
         <strong>{message.role === 'resident' ? 'You' : 'Assistant'}</strong>
         <p>{message.text}</p>
       </article>)}
-      {busy && <p role="status">Assistant is answering…</p>}<div ref={end} />
-    </div>
-    {savedTickets.length > 0 && <nav aria-label="Saved requests">{savedTickets.map(ticket => <p key={ticket.id}><Link to={`/app/requests/${ticket.id}`}>View {ticket.id}: {ticket.title}</Link></p>)}</nav>}
+    {pending && <div className="notice">
+      <p>Is this the same issue as <strong>{pending.ticketId}: {pending.title}</strong> ({pending.location})?</p>
+      <button type="button" disabled={disabled || busy || (!demo && available !== true)} onClick={() => decide('confirm_duplicate')}>Yes, same issue</button>
+      <button type="button" className="secondary" disabled={disabled || busy || (!demo && available !== true)} onClick={() => decide('reject_duplicate')}>No, different issue</button>
+    </div>}
+    {savedTickets.length > 0 && <nav className="chat-saved-requests" aria-label="Saved requests">{savedTickets.map(ticket => <Link className="chat-request-receipt" key={ticket.id} to={`/app/requests/${ticket.id}`}>
+      <span className="chat-receipt-label"><span aria-hidden="true">✓</span> Request saved · {ticket.id}</span>
+      <strong>{ticket.title}</strong>
+      <span>View request <span aria-hidden="true">→</span></span>
+    </Link>)}</nav>}
     {safety && <div role="alert" className="notice assistant-safety">{safety}</div>}
-    {!safety && tipsEnabled !== false && guides.length > 0 && <SelfHelpTips key={conversationId ?? 'new'} residentId={residentId}
-      guides={guides} disabled={disabled || busy} onSaved={onSaved} onTurnOff={turnTipsOff} />}
-    {tipsEnabled === false && <p className="muted self-help-off">
-      While-you-wait tips are off. <button type="button" className="link-button" disabled={busy} onClick={turnTipsOn}>Turn them back on</button>
-    </p>}
-    {outcomes.length > 0 && <details className="assistant-outcomes">
+    {outcomes.some(outcome => !outcome.success) && <details className="assistant-outcomes">
       <summary>Request updates</summary>
-      <ul>{outcomes.map((outcome, index) => <li key={index}>{outcome.success ? 'Completed: ' : 'Failed: '}{outcome.explanation}</li>)}</ul>
+      <ul>{outcomes.filter(outcome => !outcome.success).map((outcome, index) => <li key={index}>{outcome.success ? 'Completed: ' : 'Failed: '}{outcome.explanation}</li>)}</ul>
     </details>}
     {error && <div role="alert" className="notice">
       <p>{error}</p>
       {retry && <button type="button" disabled={busy} onClick={() => send(retry, true)}>Retry message</button>}
       <Link to="/app/requests">View your requests</Link>
     </div>}
-    {pending && <div className="notice">
-      <p>Is this the same issue as <strong>{pending.ticketId}: {pending.title}</strong> ({pending.location})?</p>
-      <button type="button" disabled={disabled || busy || (!demo && available !== true)} onClick={() => decide('confirm_duplicate')}>Yes, same issue</button>
-      <button type="button" className="secondary" disabled={disabled || busy || (!demo && available !== true)} onClick={() => decide('reject_duplicate')}>No, different issue</button>
-    </div>}
+    </MessageScroller>}
     <form className="chat-composer" onSubmit={event => {
       event.preventDefault();
       if ((demo || available === true) && !busy && text.trim() && !pending) send({ text: text.trim() });
@@ -173,6 +169,12 @@ export function AssistantChat({ residentId, onSaved, onBusyChange, disabled }: P
       <textarea id="assistant-message" maxLength={2000} value={text} disabled={(!demo && available !== true) || disabled || busy || !!pending} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} onChange={event => setText(event.target.value)} placeholder="The bathroom sink is draining slowly…" />
       <button type="submit" className="chat-send" aria-label={busy ? 'Assistant is answering' : 'Send message'} disabled={(!demo && available !== true) || disabled || busy || !!pending || !text.trim()}><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M4.3977 8.98L19.2337 4.03C19.6883 3.88 20.1207 4.31 19.9691 4.77L15.0229 19.6C14.859 20.09 14.1828 20.14 13.951 19.68L10.8281 13.43C10.7718 13.32 10.6806 13.23 10.5681 13.17L4.3214 10.05C3.8581 9.82 3.9062 9.14 4.3977 8.98Z" /></svg></button>
     </form>
+    </div>
+    {!safety && tipsEnabled !== false && guides.length > 0 && <SelfHelpTips key={conversationId ?? 'new'} residentId={residentId}
+      guides={guides} disabled={disabled || busy} onSaved={onSaved} onTurnOff={turnTipsOff} />}
+    {tipsEnabled === false && <p className="muted self-help-off">
+      While-you-wait tips are off. <button type="button" className="link-button" disabled={busy} onClick={turnTipsOn}>Turn them back on</button>
+    </p>}
   </section>;
 
   async function turnTipsOff() {

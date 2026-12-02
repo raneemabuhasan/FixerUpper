@@ -148,14 +148,10 @@ function Workspace() {
   const list = viewTickets.filter(t => `${t.title} ${t.id}`.toLowerCase().includes(query.trim().toLowerCase()));
   const ticketRows = (items: Ticket[], emptyMessage = 'No current requests.', dashboard = false) => items.length ? items.map(t => <Link className="ticket" key={t.id} to={`/app/requests/${t.id}`}>
     <div>
-      {!dashboard && <small>
-        {t.id}
-        ·
-        {t.category}</small>}
       <h3>
         {t.title}</h3>
-      <p>
-        {dashboard ? t.location : t.nextAction}</p>
+      {!dashboard && <p className="ticket-report-summary"><span>Reported:</span> {t.description}</p>}
+      {dashboard && <p>{t.location}</p>}
     </div>
     <span className={'badge ' + (t.status === 'resolved' ? 'green' : '')}>
       {t.status}</span>
@@ -219,48 +215,52 @@ function Workspace() {
             <AssistantChat key={residentId} residentId={residentId!} onSaved={load} onBusyChange={setBusy} disabled={busy} />
             : id ? selected ?
               <>
-                <Link to="/app/requests">← All requests</Link>
-                <h1>
-                  {selected.title}</h1>
-                <p className="subtitle">
-                  {selected.id}
-                  ·
-                  {selected.location}</p>
-                <section className="card">
-                  <span className="badge">
-                    {selected.status}</span>
+                <div className="request-detail-header">
+                  <Link className="request-back" to="/app/requests">← My requests</Link>
+                  <h1>{selected.title}</h1>
+                  <div className="request-detail-meta">
+                    <span>Updated <time dateTime={selected.updatedAt}>{new Date(selected.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</time></span>
+                  </div>
+                </div>
+                <section className="card request-detail-card" aria-label="Request progress and details">
                   <RequestProgress status={selected.status} />
-                  <h3>What happens next</h3>
-                  <p>
-                    {selected.nextAction}</p>
+                  <section className="request-detail-section">
+                    <h3>Report details</h3>
+                    <div className="request-report-description">
+                      <span className="request-field-label">Issue summary</span>
+                      <p className="request-report-text">{selected.description}</p>
+                    </div>
+                    <dl className="request-report-meta"><div><dt>Location</dt><dd>{selected.location}</dd></div><div><dt>Category</dt><dd>{selected.category}</dd></div><div><dt>Reference number</dt><dd>{selected.id}</dd></div></dl>
+                  </section>
+                  {selected.events.some(event => event.kind === 'worker') && <section className="request-detail-section maintenance-updates">
+                    <h3>Maintenance updates</h3>
+                    {selected.events.filter(event => event.kind === 'worker').slice().reverse().map((event, index) => <article className="maintenance-update" key={index}>
+                      <time dateTime={event.at}>{new Date(event.at).toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })}</time>
+                      <p>{event.text}</p>
+                    </article>)}
+                  </section>}
+                  {selected.status === 'cancelled' && <section className="request-detail-section">
+                    <h3>Request closed</h3>
+                    <p className="request-closure-note">{selected.events.filter(event => event.kind === 'resident').at(-1)?.text ?? 'This request was cancelled.'}</p>
+                  </section>}
                   {selected.status === 'awaiting resident confirmation' &&
-                    <div className="notice">
+                    <div className="notice request-confirmation">
                       <h2>Did the repair work?</h2>
                       <p>A worker report is an update. Your confirmation closes the request.</p>
                       <button disabled={busy} onClick={() => act(() => api.confirm(selected.id, residentId!, true))}>Yes, resolved</button>
                       <button className="secondary" disabled={busy} onClick={() => act(() => api.confirm(selected.id, residentId!, false))}>No, still an issue</button>
                     </div>}
-                  {selected.status !== 'resolved' && selected.status !== 'cancelled' &&
-                    <button className="cancel-request" disabled={busy} onClick={() => {
+                  {(selected.status === 'submitted' || selected.status === 'assigned') &&
+                    <div className="request-detail-footer"><button className="cancel-request" disabled={busy} onClick={() => {
                       if (window.confirm('Cancel this maintenance request? Your request will be closed and kept in your history.'))
                         act(() => api.cancel(selected.id, residentId!));
-                    }}>Cancel request</button>}
+                    }}>Cancel request</button></div>}
                 </section>
-                <section className="card">
-                  <h2>Activity timeline</h2>
-                  {selected.events.map((e, i) => <article className="event" key={i}>
-                    <small>
-                      {e.kind === 'worker' ? 'WORKER REPORT' : e.kind.toUpperCase()}
-                      ·
-                      {new Date(e.at).toLocaleString()}</small>
-                    <p>
-                      {e.text}</p>
-                  </article>)}</section>
               </>
               :
               <h1>Request not found</h1>
               : path === '/app/requests' ?
-                <>
+                <div className="my-requests-content">
                   <h1>My requests</h1>
                   <RequestTabs value={requestView} counts={{ current: current.length, history: history.length }} onChange={view => {
                     const next = new URLSearchParams(searchParams);
@@ -268,12 +268,12 @@ function Workspace() {
                     else next.delete('view');
                     setSearchParams(next, { replace: true });
                   }} />
-                  <section className="card">
+                  <section className="requests-list-section">
                     <div role="tabpanel" id={`panel-${requestView}`} aria-labelledby={`tab-${requestView}`} tabIndex={0} key={requestView}>
                       <RequestList itemKey={list.map(t => t.id).join(',')}>{ticketRows(list, query.trim() ? 'No requests match your search.' : requestView === 'history' ? 'No request history yet.' : 'No current requests.')}</RequestList>
                     </div>
                   </section>
-                </>
+                </div>
                 :
                 <>
                   <h1>Welcome Back, {resident.name}</h1>

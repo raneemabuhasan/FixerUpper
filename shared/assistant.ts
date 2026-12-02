@@ -82,6 +82,8 @@ export interface AssistantTurn extends AssistantPartial {
   proposedDuplicate: { ticketId: string; title: string; status: string; location: string } | null;
   // Empty for hazards, baseline mode, residents who turned tips off, and issues without a guide.
   selfHelp: SelfHelpSuggestion[];
+  // Removes earlier chat tips when the report becomes serious or unsuitable for resident action.
+  selfHelpSuppressed?: boolean;
 }
 
 export interface AssistantStatus {

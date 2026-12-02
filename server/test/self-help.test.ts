@@ -22,13 +22,13 @@ describe('findSelfHelp', () => {
     expect(ids(['Bathroom sink draining slowly'])).toEqual(['slow-drain']);
     expect(ids(['Sticking cabinet door in the hallway'])).toEqual(['sticking-cabinet-door']);
     expect(ids(['The toilet keeps running'])).toEqual(['toilet']);
-    expect(ids(['There is a water stain spreading on my ceiling'])).toEqual(['water-leak']);
-    expect(ids(['The thermostat is on but there is no heat'])).toEqual(['heat-or-ac']);
+    expect(ids(['A small leak from the pipe under the sink'])).toEqual(['water-leak']);
+    expect(ids(['The thermostat screen is blank'])).toEqual(['heat-or-ac']);
   });
 
   it('prefers the specific guide over the generic leak one', () => {
     expect(ids(['The kitchen faucet is leaking'])).toEqual(['dripping-faucet']);
-    expect(ids(['Dishwasher is leaking onto the floor'])).toEqual(['dishwasher-not-draining']);
+    expect(ids(['Dishwasher is leaking onto the floor'])).toEqual([]);
   });
 
   it('needs a sink, tub or shower for the drain guide, so a dishwasher drain is not a sink drain', () => {
@@ -41,12 +41,31 @@ describe('findSelfHelp', () => {
     expect(ids(['Something is broken'])).toEqual([]);
   });
 
+  it.each([
+    'The dishwasher stopped working', 'The toilet is broken', 'The faucet has no water',
+    'The cabinet hinge is broken', 'The drain smells', 'The furnace stopped working',
+    'The thermostat is on but there is no heat', 'There is a water stain spreading on my ceiling',
+    'The toilet is clogged and overflowing', 'The cabinet is sticking and hanging loose',
+    'The dishwasher is not draining and the breaker keeps tripping',
+    'The toilet is clogged and sewage is coming up in the shower',
+    'The sink is draining slowly but I cannot reach the drain',
+    'The toilet is clogged and I already tried plunging',
+  ])('withholds tips for unclear, serious, or unsuitable reports: %s', text => {
+    expect(ids([text])).toEqual([]);
+  });
+
+  it('uses severity across follow-up messages', () => {
+    expect(ids(['The toilet is clogged', 'Now it is overflowing'])).toEqual([]);
+    expect(ids(['The dishwasher is not draining', 'There are sparks underneath'])).toEqual([]);
+    expect(ids(['The toilet is clogged but not overflowing'])).toEqual(['toilet']);
+  });
+
   it('caps the number of guides', () => {
-    expect(findSelfHelp(['dishwasher, toilet and faucet all broken']).length).toBe(MAX_GUIDES);
+    expect(findSelfHelp(['dishwasher not draining', 'toilet keeps running', 'faucet dripping']).length).toBe(MAX_GUIDES);
   });
 
   it('only gives low-risk steps: no chemicals, no electrical or gas work', () => {
-    for (const text of ['dishwasher', 'toilet', 'faucet', 'sink drain', 'leak', 'cabinet', 'no heat']) {
+    for (const text of ['dishwasher not draining', 'toilet clogged', 'faucet dripping', 'sink draining slowly', 'small pipe leak', 'cabinet sticking', 'thermostat screen blank']) {
       for (const guide of findSelfHelp([text])) {
         const steps = guide.steps.join(' ').toLowerCase();
         expect(steps).not.toMatch(/\b(bleach|reset the breaker|circuit breaker|gas valve|pilot light|unscrew the outlet)\b/);
@@ -111,6 +130,27 @@ describe('coordinator self-help', () => {
     const res = await say({ text: 'I smell gas near the dishwasher.' });
     expect(res.body.safetyNotice).toBeTruthy();
     expect(res.body.selfHelp).toEqual([]);
+  });
+
+  it('preserves serious resident context even when the model saves a mild ticket summary', async () => {
+    model.queue(
+      [use('create_ticket', { title: 'Toilet clogged', category: 'Plumbing', location: 'Bathroom', description: 'Toilet is clogged.' })],
+      [reply({ message: 'Filed.', intent: 'ticket_created' })],
+    );
+    const res = await say({ text: 'My toilet is clogged and overflowing.' });
+    expect(res.status).toBe(200);
+    expect(res.body.selfHelp).toEqual([]);
+    expect(res.body.selfHelpSuppressed).toBe(true);
+  });
+
+  it('signals that earlier tips must be removed when a follow-up becomes serious', async () => {
+    model.queue([reply({ message: 'Which bathroom?', intent: 'clarify', missing: ['where'] })]);
+    const first = await say({ text: 'The toilet keeps running.' });
+    expect(guideIds(first)).toEqual(['toilet']);
+    model.queue([reply({ message: 'Maintenance needs to handle that.', intent: 'clarify', missing: ['where'] })]);
+    const second = await say({ text: 'Now it is overflowing.', conversationId: first.body.conversationId });
+    expect(second.body.selfHelp).toEqual([]);
+    expect(second.body.selfHelpSuppressed).toBe(true);
   });
 
   it('shows no tips when the resident says it is fixed, or in off-topic chat', async () => {

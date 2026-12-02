@@ -1,4 +1,4 @@
-import type { Ticket } from '../../shared/types';
+import type { ReportingConversation, Ticket } from '../../shared/types';
 import type {
   AssistantInput, AssistantPartial, AssistantStatus, AssistantTurn, SelfHelpFeedbackInput, SelfHelpFeedbackResult, SelfHelpPreference, SelfHelpSummary,
 } from '../../shared/assistant';
@@ -40,6 +40,9 @@ function ticketsPath(residentId: string, id?: string): string {
 }
 
 export const api = {
+  reportingHistory(residentId: string, ticketId: string) {
+    return request<ReportingConversation[]>(`${ticketsPath(residentId, ticketId)}/reporting-history`);
+  },
   assistantStatus() {
     return request<AssistantStatus>('/assistant/status');
   },
