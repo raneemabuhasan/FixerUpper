@@ -97,7 +97,38 @@ describe('what the model is told after a confirmed duplicate', () => {
     const proposed2 = await say({ text: 'The hallway cabinet still sticks.' });
     model.queue([reply({ message: 'Okay.', intent: 'info' })]);
     const linked2 = await say({ conversationId: proposed2.body.conversationId, decision: { type: 'confirm_duplicate', ticketId: 'RES-103' } });
-    expect(linked2.body.reply.message).toContain('Has it gotten worse since you first reported it?');
+    expect(linked2.body.reply.message).toContain('Has it gotten worse since you first reported it, or has anything changed?');
+  });
+
+  it('always ends with a follow-up question, even when the model only says it linked the report', async () => {
+    model.queue([reply({ message: 'Same issue?', intent: 'propose_duplicate', proposedDuplicateTicketId: 'RES-101' })]);
+    const proposed = await say({ text: 'The kitchen faucet is dripping again.' });
+    model.queue(
+      [use('link_confirmed_duplicate', { ticketId: 'RES-101', reportText: 'dripping again' })],
+      [reply({ message: 'I added this to your kitchen faucet request.', intent: 'duplicate_linked' })],
+    );
+    const linked = await say({ conversationId: proposed.body.conversationId, decision: { type: 'confirm_duplicate', ticketId: 'RES-101' } });
+    expect(linked.body.reply.message).toBe('I added this to your kitchen faucet request. Maintenance reported a repair on it: did the repair not hold, or was it never fixed?');
+
+    model.queue([reply({ message: 'Same issue?', intent: 'propose_duplicate', proposedDuplicateTicketId: 'RES-103' })]);
+    const proposed2 = await say({ text: 'The hallway cabinet still sticks.' });
+    model.queue(
+      [use('link_confirmed_duplicate', { ticketId: 'RES-103', reportText: 'still sticks' })],
+      [reply({ message: 'Added to your hallway cabinet request.', intent: 'info' })],
+    );
+    const linked2 = await say({ conversationId: proposed2.body.conversationId, decision: { type: 'confirm_duplicate', ticketId: 'RES-103' } });
+    expect(linked2.body.reply).toMatchObject({ intent: 'duplicate_linked', message: 'Added to your hallway cabinet request. Has it gotten worse since you first reported it, or has anything changed?' });
+  });
+
+  it('keeps the model’s own follow-up question when it asks one', async () => {
+    model.queue([reply({ message: 'Same issue?', intent: 'propose_duplicate', proposedDuplicateTicketId: 'RES-103' })]);
+    const proposed = await say({ text: 'The hallway cabinet still sticks.' });
+    model.queue(
+      [use('link_confirmed_duplicate', { ticketId: 'RES-103', reportText: 'still sticks' })],
+      [reply({ message: 'Added to your hallway cabinet request. How long has it been sticking like this?', intent: 'duplicate_linked' })],
+    );
+    const linked = await say({ conversationId: proposed.body.conversationId, decision: { type: 'confirm_duplicate', ticketId: 'RES-103' } });
+    expect(linked.body.reply.message).toBe('Added to your hallway cabinet request. How long has it been sticking like this?');
   });
 
   it('stops following up after a few turns', async () => {
@@ -132,6 +163,7 @@ describe('"No, still an issue" in the chat', () => {
     model.queue([reply({ message: 'It is back with maintenance. Anything new they should know?', intent: 'follow_up' })]);
     const pressed = await say({ conversationId, decision: { type: 'repair_not_fixed', ticketId: 'RES-101' } });
     expect(pressed.status).toBe(200);
+    expect(pressed.body.reply.message).toBe('It is back with maintenance. Anything new they should know?');
     expect(await status('RES-101')).toBe('awaiting update');
     const rejected = listEvents(db, 'RES-101').find(e => e.type === 'resident_rejected');
     expect(rejected).toMatchObject({ actorType: 'resident', actorId: 'mina' });
@@ -139,6 +171,13 @@ describe('"No, still an issue" in the chat', () => {
     expect(lastUserText(model.requests.at(-1)!)).toContain('Not fixed yet: ask whether it got worse');
     expect(pressed.body.repairCheck).toBeNull();
     expect(pressed.body.tickets.map((t: { id: string }) => t.id)).toEqual(['RES-101']);
+  });
+
+  it('asks what is new after the button even if the model only confirms it', async () => {
+    const { conversationId } = await offerRepairButton();
+    model.queue([reply({ message: 'Done, it is back with maintenance.', intent: 'info' })]);
+    const pressed = await say({ conversationId, decision: { type: 'repair_not_fixed', ticketId: 'RES-101' } });
+    expect(pressed.body.reply.message).toBe('Done, it is back with maintenance. Has it gotten worse, or is there anything new maintenance should know?');
   });
 
   it('only works for the request it was offered for, and goes away once the resident moves on', async () => {

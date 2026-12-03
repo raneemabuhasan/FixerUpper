@@ -29,11 +29,19 @@ export const MAX_FOLLOW_UP_TURNS = 3;
 const AWAITING_RESIDENT = 'awaiting resident confirmation';
 
 // The first follow-up question, used when the model does not ask one itself. Never shows request numbers.
-function firstFollowUpQuestion(ticket: TicketView): string {
-  const name = `your ${ticket.title.toLowerCase()} request (${ticket.location})`;
+function followUpQuestion(ticket: TicketView): string {
   return ticket.status === AWAITING_RESIDENT
-    ? `Thanks. I added this to ${name}. Maintenance reported a repair on it: did the repair not hold, or was it never fixed?`
-    : `Thanks. I added this to ${name} instead of opening a new one. Has it gotten worse since you first reported it?`;
+    ? 'Maintenance reported a repair on it: did the repair not hold, or was it never fixed?'
+    : 'Has it gotten worse since you first reported it, or has anything changed?';
+}
+
+function firstFollowUpQuestion(ticket: TicketView): string {
+  return `Thanks. I added this to your ${ticket.title.toLowerCase()} request (${ticket.location}). ${followUpQuestion(ticket)}`;
+}
+
+// After a link or a reopened repair the resident must get a question, even if the model only confirmed the action.
+function withQuestion(message: string, question: string): string {
+  return message.includes('?') ? message : `${message.trimEnd()} ${question}`;
 }
 
 export type Decision = { type: 'confirm_duplicate' | 'reject_duplicate' | 'repair_not_fixed'; ticketId: string };
@@ -304,6 +312,17 @@ export async function runTurn(db: DB, model: ModelClient | null, store: Conversa
       }
     }
     ensureUrgentEscalations();
+
+    // The follow-up question is enforced, not left to the model: after linking a confirmed repeat, or after the
+    // resident sent a repair back to maintenance, the reply always ends in a question about that request.
+    if (reply && mode === 'coordinator') {
+      const linkedId = state.toolCalls.find(c => c.success && c.name === TOOL_NAMES.linkConfirmedDuplicate)?.ticketId;
+      const linkedTicket = linkedId ? openTicket(db, residentId, linkedId) : null;
+      if (linkedTicket && (reply.intent === 'duplicate_linked' || reply.intent === 'follow_up' || reply.intent === 'info'))
+        reply = { ...reply, intent: 'duplicate_linked', message: withQuestion(reply.message, followUpQuestion(linkedTicket)) };
+      else if (reopened && reply.intent !== 'repair_not_fixed')
+        reply = { ...reply, message: withQuestion(reply.message, 'Has it gotten worse, or is there anything new maintenance should know?') };
+    }
 
     if (!reply) throw new AssistantError('AI_INCOMPLETE', "The assistant couldn't finish that. Anything already saved stays saved. Please try again.", partial());
 
