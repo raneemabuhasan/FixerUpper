@@ -1,3 +1,4 @@
+import { LocalTime } from './LocalTime';
 import { activityStatus, ACTIVITY_STATUS_LABELS } from '../../shared/activity';
 import { Link } from 'react-router-dom';
 import type { ActivityEvent, Ticket } from '../../shared/types';
@@ -21,11 +22,6 @@ function EventIcon({ event }: { event: ActivityEvent }) {
   return <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path} /></svg>;
 }
 
-function formatTime(at: string) {
-  const date = new Date(at);
-  return date.toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
-}
-
 export function ActivityTimeline({ tickets }: { tickets: Ticket[] }) {
   const items = tickets.flatMap(ticket => ticket.events.map((event, index) => ({ ticket, event, index })))
     .sort((a, b) => Date.parse(b.event.at) - Date.parse(a.event.at) || b.index - a.index)
@@ -42,7 +38,7 @@ export function ActivityTimeline({ tickets }: { tickets: Ticket[] }) {
           <svg className="activity-timeline-chevron" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m5 8 5 5 5-5" /></svg>
           <span className="activity-timeline-meta">
             {activityStatus(event) && <><span className={`activity-status-label status-${activityStatus(event)}`}>{ACTIVITY_STATUS_LABELS[activityStatus(event)!]}</span><span aria-hidden="true"> · </span></>}
-            <time dateTime={event.at}>{formatTime(event.at)}</time>
+            <LocalTime at={event.at} relative />
           </span>
         </summary>
         <div className="activity-timeline-expanded">

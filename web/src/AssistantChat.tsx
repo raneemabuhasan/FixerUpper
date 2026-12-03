@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { residentMessage } from './residentMessage';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { AssistantDecision, AssistantInput, AssistantPartial, AssistantTurn, SelfHelpSuggestion } from '../../shared/assistant';
 import { api, ApiError } from './api';
@@ -7,6 +8,21 @@ import { mergeSelfHelp } from '../../shared/selfHelp';
 import { MessageScroller } from './MessageScroller';
 
 interface ChatMessage { role: 'resident' | 'assistant'; text: string }
+
+// Render the assistant's small plain-text format without accepting HTML.
+function ReplyContent({ text }: { text: string }) {
+  const blocks = residentMessage(text).split(/\n\s*\n/);
+  return <div className="chat-reply-content">{blocks.map((block, index) => {
+    const lines = block.split('\n');
+    if (lines.every(line => /^[-•]\s+/.test(line))) {
+      return <ul key={index}>{lines.map((line, item) => <li key={item}>{line.replace(/^[-•]\s+/, '')}</li>)}</ul>;
+    }
+    if (lines.length > 1 && lines.slice(1).every(line => /^[-•]\s+/.test(line))) {
+      return <div key={index}><p className="chat-reply-heading">{lines[0]}</p><ul>{lines.slice(1).map((line, item) => <li key={item}>{line.replace(/^[-•]\s+/, '')}</li>)}</ul></div>;
+    }
+    return <p key={index}>{block}</p>;
+  })}</div>;
+}
 
 type Props = { residentId: string; onSaved: () => Promise<void>; onBusyChange: (busy: boolean) => void; disabled: boolean };
 
@@ -25,6 +41,13 @@ export function AssistantChat({ residentId, onSaved, onBusyChange, disabled }: P
   const [error, setError] = useState('');
   const [retry, setRetry] = useState<AssistantInput | null>(null);
   const [busy, setBusy] = useState(false);
+  const composer = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const field = composer.current;
+    if (!field) return;
+    field.style.height = 'auto';
+    if (messages.length) field.style.height = `${Math.min(field.scrollHeight, 160)}px`;
+  }, [text, messages.length]);
   const active = useRef(false);
   const locked = useRef(false);
   const statusVersion = useRef(0);
@@ -125,7 +148,7 @@ export function AssistantChat({ residentId, onSaved, onBusyChange, disabled }: P
   return <section className={`assistant-chat ${messages.length ? 'has-messages' : 'is-empty'}`} aria-labelledby="assistant-heading">
     <div className="card-heading">
       <h1 id="assistant-heading">{messages.length ? 'Maintenance assistant' : 'What needs attention?'}</h1>
-      {messages.length > 0 && <button type="button" className="secondary" disabled={busy} onClick={startOver}>New chat</button>}
+      {messages.length > 0 && <button type="button" className="chat-new-request" disabled={busy || disabled} onClick={startOver}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>New request</button>}
     </div>
     {!demo && available === null && <p role="status">Checking assistant availability…</p>}
     {demo && <div className="notice" role="status"><strong>Demo mode — scripted replies, no AI</strong><p>This demo asks for an issue, then its location. Tickets are really saved for maintenance review. Start a new chat for each request.</p><button disabled={busy} onClick={() => { startOver(); setDemo(false); }}>Exit demo</button></div>}
@@ -138,15 +161,15 @@ export function AssistantChat({ residentId, onSaved, onBusyChange, disabled }: P
     {messages.length > 0 && <MessageScroller key={`${demo}-${conversationId ?? 'new'}`} busy={busy}>
       {messages.map((message, index) => <article key={index} className={`assistant-message ${message.role} ${messages[index - 1]?.role === message.role ? 'grouped' : ''} ${messages[index + 1]?.role === message.role ? 'continues' : ''}`}>
         <strong>{message.role === 'resident' ? 'You' : 'Assistant'}</strong>
-        <p>{message.text}</p>
+        {message.role === 'assistant' ? <ReplyContent text={message.text} /> : <p>{message.text}</p>}
       </article>)}
     {pending && <div className="notice">
-      <p>Is this the same issue as <strong>{pending.ticketId}: {pending.title}</strong> ({pending.location})?</p>
+      <p>Is this the same issue as <strong>{pending.title}</strong> ({pending.location})?</p>
       <button type="button" disabled={disabled || busy || (!demo && available !== true)} onClick={() => decide('confirm_duplicate')}>Yes, same issue</button>
       <button type="button" className="secondary" disabled={disabled || busy || (!demo && available !== true)} onClick={() => decide('reject_duplicate')}>No, different issue</button>
     </div>}
     {savedTickets.length > 0 && <nav className="chat-saved-requests" aria-label="Saved requests">{savedTickets.map(ticket => <Link className="chat-request-receipt" key={ticket.id} to={`/app/requests/${ticket.id}`}>
-      <span className="chat-receipt-label"><span aria-hidden="true">✓</span> Request saved · {ticket.id}</span>
+      <span className="chat-receipt-label"><span aria-hidden="true">✓</span> Request saved</span>
       <strong>{ticket.title}</strong>
       <span>View request <span aria-hidden="true">→</span></span>
     </Link>)}</nav>}
@@ -166,7 +189,7 @@ export function AssistantChat({ residentId, onSaved, onBusyChange, disabled }: P
       if ((demo || available === true) && !busy && text.trim() && !pending) send({ text: text.trim() });
     }}>
       <label htmlFor="assistant-message">Message the assistant</label>
-      <textarea id="assistant-message" maxLength={2000} value={text} disabled={(!demo && available !== true) || disabled || busy || !!pending} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} onChange={event => setText(event.target.value)} placeholder="The bathroom sink is draining slowly…" />
+      <textarea ref={composer} rows={messages.length ? 1 : 2} id="assistant-message" maxLength={2000} value={text} disabled={(!demo && available !== true) || disabled || busy || !!pending} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} onChange={event => setText(event.target.value)} placeholder={messages.length ? 'Add more details…' : 'The bathroom sink is draining slowly…'} />
       <button type="submit" className="chat-send" aria-label={busy ? 'Assistant is answering' : 'Send message'} disabled={(!demo && available !== true) || disabled || busy || !!pending || !text.trim()}><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M4.3977 8.98L19.2337 4.03C19.6883 3.88 20.1207 4.31 19.9691 4.77L15.0229 19.6C14.859 20.09 14.1828 20.14 13.951 19.68L10.8281 13.43C10.7718 13.32 10.6806 13.23 10.5681 13.17L4.3214 10.05C3.8581 9.82 3.9062 9.14 4.3977 8.98Z" /></svg></button>
     </form>
     </div>

@@ -1,3 +1,4 @@
+import { LocalClock, LocalTime } from './LocalTime';
 import { useState, useEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Routes, Route, Link, NavLink, useNavigate, useParams, useSearchParams, Navigate } from 'react-router-dom';
@@ -304,6 +305,7 @@ function Workspace() {
         {t.title}</h3>
       {!dashboard && <p className="ticket-report-summary"><span>Reported:</span> {t.description}</p>}
       {dashboard && <p>{t.location}</p>}
+      <p className="muted">Updated <LocalTime at={t.updatedAt} relative /></p>
     </div>
     <span className={'badge ' + (t.status === 'resolved' ? 'green' : '')}>
       {t.status}</span>
@@ -333,9 +335,7 @@ function Workspace() {
     <div className="workspace-body">
       <header>
         <div className="overview-meta workspace-date">
-          <time dateTime={new Date().toLocaleDateString('en-CA')}>
-            {new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}
-          </time>
+          <LocalClock />
           <span className="unit-badge">Unit {resident.unit}</span>
         </div>
         <div className="search-field">
@@ -371,7 +371,7 @@ function Workspace() {
                   <Link className="request-back" to="/app/requests">← My requests</Link>
                   <h1>{selected.title}</h1>
                   <div className="request-detail-meta">
-                    <span>Updated <time dateTime={selected.updatedAt}>{new Date(selected.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</time></span>
+                    <span>Updated <LocalTime at={selected.updatedAt} relative /></span>
                   </div>
                 </div>
                 <section className="card request-detail-card" aria-label="Request progress and details">
@@ -387,7 +387,7 @@ function Workspace() {
                   {selected.events.some(event => event.kind === 'worker') && <section className="request-detail-section maintenance-updates">
                     <h3>Maintenance updates</h3>
                     {selected.events.filter(event => event.kind === 'worker').slice().reverse().map((event, index) => <article className="maintenance-update" key={index}>
-                      <time dateTime={event.at}>{new Date(event.at).toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })}</time>
+                      <LocalTime at={event.at} />
                       <p>{event.text}</p>
                     </article>)}
                   </section>}
