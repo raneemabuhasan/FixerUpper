@@ -28,6 +28,10 @@ export interface Conversation {
   rejectedDuplicateIds: Set<string>;
   createdTicketIds: string[];
   linkedTicketIds: string[];
+  // A request the resident just confirmed as a repeat. The assistant asks follow-up questions about it for a few turns.
+  followUp: { ticketId: string; turns: number } | null;
+  // A request maintenance reported as fixed that the resident says is not. The chat shows "No, still an issue" for it.
+  repairCheck: string | null;
   busy: boolean;
   presentation?: { safetyNotice: string | null; selfHelp: SelfHelpSuggestion[] };
 
@@ -52,7 +56,7 @@ export class ConversationStore {
       const row = this.db.prepare('SELECT state FROM reporting_chat_state WHERE chat_id = ?').get(id) as { state: string } | undefined;
       if (row) {
         const saved = JSON.parse(row.state);
-        existing = { ...saved, id, residentId, busy: false, confirmedDuplicate: null,
+        existing = { followUp: null, repairCheck: null, ...saved, id, residentId, busy: false, confirmedDuplicate: null,
           rejectedDuplicateIds: new Set<string>(saved.rejectedDuplicateIds) };
       } else {
         // Legacy chats have a transcript but no continuation snapshot. Recheck current requests through tools.
@@ -60,6 +64,7 @@ export class ConversationStore {
         const linked = this.db.prepare('SELECT ticket_id FROM reporting_chat_tickets WHERE chat_id = ?').all(id) as { ticket_id: string }[];
         existing = { id, residentId, mode, busy: false, pendingDuplicate: null, confirmedDuplicate: null,
           rejectedDuplicateIds: new Set(), reportParts: [], createdTicketIds: linked.map(t => t.ticket_id), linkedTicketIds: [],
+          followUp: null, repairCheck: null,
           history: trimHistory(messages.map(m => ({ role: m.role === 'resident' ? 'user' as const : 'assistant' as const,
             content: [{ type: 'text' as const, text: m.text }] }))) };
       }
@@ -69,7 +74,7 @@ export class ConversationStore {
     if (id && this.db) throw new WorkflowError('INVALID_TRANSITION', 'Continue this chat in its original assistant mode.');
     const created: Conversation = {
       id: randomUUID(), residentId, mode, history: [], reportParts: [], pendingDuplicate: null, confirmedDuplicate: null,
-      rejectedDuplicateIds: new Set(), createdTicketIds: [], linkedTicketIds: [], busy: false,
+      rejectedDuplicateIds: new Set(), createdTicketIds: [], linkedTicketIds: [], followUp: null, repairCheck: null, busy: false,
     };
     this.items.set(created.id, created);
     return created;
@@ -92,7 +97,8 @@ export class ConversationStore {
       // Explicit allowlist excludes provider requests, action arguments, and transient approvals/locks.
       const state = { mode: convo.mode, history: convo.history, reportParts: convo.reportParts,
         pendingDuplicate: convo.pendingDuplicate, rejectedDuplicateIds: [...convo.rejectedDuplicateIds],
-        createdTicketIds: convo.createdTicketIds, linkedTicketIds: convo.linkedTicketIds, presentation: convo.presentation };
+        createdTicketIds: convo.createdTicketIds, linkedTicketIds: convo.linkedTicketIds, presentation: convo.presentation,
+        followUp: convo.followUp, repairCheck: convo.repairCheck };
       db.prepare('INSERT INTO reporting_chat_state (chat_id, state) VALUES (?, ?) ON CONFLICT(chat_id) DO UPDATE SET state = excluded.state')
         .run(convo.id, JSON.stringify(state));
       for (const ticketId of new Set([...convo.createdTicketIds, ...convo.linkedTicketIds])) {

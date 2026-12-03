@@ -110,9 +110,15 @@ export function getResidentChat(db: DB, residentId: string, chatId: string, conv
     if (ticket.status !== 'resolved' && ticket.status !== 'cancelled')
       proposedDuplicate = { ticketId: ticket.id, title: ticket.title, status: ticket.status, location: ticket.location };
   }
+  // The "No, still an issue" button comes back only while that request still waits for the resident.
+  let repairCheck: ResidentChat['repairCheck'] = null;
+  if (convo.repairCheck) {
+    const ticket = getResidentTicket(db, residentId, convo.repairCheck);
+    if (ticket.status === 'awaiting resident confirmation') repairCheck = { ticketId: ticket.id, title: ticket.title, location: ticket.location };
+  }
   const latestTurn = db.prepare('SELECT status FROM reporting_chat_turns WHERE chat_id = ? ORDER BY rowid DESC LIMIT 1').get(chatId) as { status: number | null } | undefined;
   const interrupted = latestTurn?.status === null;
-  return { ...chat, messages, tickets, proposedDuplicate, interrupted,
+  return { ...chat, messages, tickets, proposedDuplicate, repairCheck, interrupted,
     safetyNotice: convo.presentation?.safetyNotice ?? null,
     selfHelp: (convo.presentation?.selfHelp ?? []).filter(guide => !guide.ticketId || tickets.some(t => t.id === guide.ticketId && t.status !== 'resolved' && t.status !== 'cancelled')) };
 }

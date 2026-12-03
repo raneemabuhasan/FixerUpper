@@ -91,7 +91,7 @@ describe('structured intake', () => {
     await say({ text: 'hello' });
     const names = model.requests[0].tools.map(t => t.name);
     expect(names).toEqual([
-      'get_resident_tickets', 'create_ticket', 'link_confirmed_duplicate', 'schedule_follow_up', 'send_simulated_follow_up', 'route_to_manager', REPLY_TOOL_NAME,
+      'get_resident_tickets', 'create_ticket', 'link_confirmed_duplicate', 'add_resident_update', 'schedule_follow_up', 'send_simulated_follow_up', 'route_to_manager', REPLY_TOOL_NAME,
     ]);
     expect(names.some(n => /resolve|confirm_repair|close/.test(n))).toBe(false);
     for (const t of model.requests[0].tools) expect(t.input_schema.type).toBe('object');
@@ -399,8 +399,8 @@ describe('demo reset', () => {
   });
 });
 
-it('has six action tools, matching the plan', () => {
-  expect(ACTION_TOOLS).toHaveLength(6);
+it('has the six planned action tools plus add_resident_update', () => {
+  expect(ACTION_TOOLS).toHaveLength(7);
   expect(model.remaining).toBe(0);
 });
 

@@ -46,6 +46,8 @@ export function AssistantChat({ residentId, initialChat, keepConversationLayout 
   const [text, setText] = useState('');
   const [conversationId, setConversationId] = useState<string | undefined>(initialChat?.id);
   const [pending, setPending] = useState<AssistantTurn['proposedDuplicate']>(initialChat?.proposedDuplicate ?? null);
+  // A request maintenance reported as fixed that the resident says is not; they can send it back from the chat.
+  const [repairCheck, setRepairCheck] = useState<AssistantTurn['repairCheck']>(initialChat?.repairCheck ?? null);
   const [safety, setSafety] = useState<string | null>(initialChat?.safetyNotice ?? null);
   const [outcomes, setOutcomes] = useState<AssistantPartial['toolCalls']>([]);
   const [guides, setGuides] = useState<SelfHelpSuggestion[]>(initialChat?.selfHelp ?? []);
@@ -95,6 +97,7 @@ export function AssistantChat({ residentId, initialChat, keepConversationLayout 
         setSavedTickets([]);
         setSafety(null);
         setPending(null);
+        setRepairCheck(null);
         setGuides([]);
       }
       setConversationId(partial.conversationId);
@@ -118,7 +121,8 @@ export function AssistantChat({ residentId, initialChat, keepConversationLayout 
     setError('');
     setRetry(null);
     if (!isRetry) {
-      const label = input.text ?? (input.decision?.type === 'confirm_duplicate' ? 'Yes, same issue' : 'No, different issue');
+      const label = input.text ?? (input.decision?.type === 'confirm_duplicate' ? 'Yes, same issue'
+        : input.decision?.type === 'repair_not_fixed' ? 'No, still an issue' : 'No, different issue');
       setMessages(previous => [...previous, { role: 'resident', text: label }]);
       setText('');
     }
@@ -129,6 +133,7 @@ export function AssistantChat({ residentId, initialChat, keepConversationLayout 
       const restarted = conversationId && result.conversationId !== conversationId;
       absorb(result);
       setPending(result.proposedDuplicate);
+      setRepairCheck(result.repairCheck ?? null);
       // Each guide shows once per chat; a replaced conversation starts with none. A guide first shown while the
       // assistant was still asking picks up the request filed for it later, so "This fixed it" can close it.
       const fresh = result.selfHelp ?? [];
@@ -142,7 +147,7 @@ export function AssistantChat({ residentId, initialChat, keepConversationLayout 
       setError(e instanceof ApiError ? e.message : 'The connection failed before we could confirm the result. Check your requests before submitting again.');
       const saved = (partial.tickets?.length ?? 0) > 0 || (partial.toolCalls ?? []).some(call => call.success && call.name !== 'get_resident_tickets');
       const decisionInvalid = e instanceof ApiError && e.code === 'INVALID_DECISION';
-      if (decisionInvalid) setPending(null);
+      if (decisionInvalid) { setPending(null); setRepairCheck(null); }
       // The server needs a known conversation to deduplicate retries after a lost response.
       // Saved partial work is never automatically replayed.
       if (!saved && !decisionInvalid && partial.conversationId) setRetry(input);
@@ -159,7 +164,7 @@ export function AssistantChat({ residentId, initialChat, keepConversationLayout 
 
   function startOver() {
     if (busy) return;
-    setSavedTickets([]); setMessages([]); setConversationId(undefined); setPending(null);
+    setSavedTickets([]); setMessages([]); setConversationId(undefined); setPending(null); setRepairCheck(null);
     setSafety(null); setOutcomes([]); setError(''); setRetry(null); setText('');
     checkAvailability();
   }
@@ -195,6 +200,11 @@ export function AssistantChat({ residentId, initialChat, keepConversationLayout 
       <p>Is this the same issue as <strong>{pending.title}</strong> ({pending.location})?</p>
       <button type="button" disabled={disabled || busy || (!demo && available !== true)} onClick={() => decide('confirm_duplicate')}>Yes, same issue</button>
       <button type="button" className="secondary" disabled={disabled || busy || (!demo && available !== true)} onClick={() => decide('reject_duplicate')}>No, different issue</button>
+    </div>}
+    {repairCheck && !pending && <div className="notice chat-repair-check">
+      <p>Still not fixed? This sends <strong>{repairCheck.title}</strong> ({repairCheck.location}) back to maintenance, the same as on the request page.</p>
+      <button type="button" disabled={disabled || busy || (!demo && available !== true)}
+        onClick={() => send({ decision: { type: 'repair_not_fixed', ticketId: repairCheck.ticketId } })}>No, still an issue</button>
     </div>}
     {savedTickets.length > 0 && <nav className="chat-saved-requests" aria-label="Saved requests">{savedTickets.map(ticket => <Link className="chat-request-receipt" key={ticket.id} to={`/app/requests/${ticket.id}`}>
       <span className="chat-receipt-label"><span aria-hidden="true">✓</span> Request saved</span>

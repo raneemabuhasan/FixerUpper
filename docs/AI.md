@@ -75,6 +75,7 @@ Optional `"mode": "baseline"` uses the intake-only baseline (see Dev 4 below).
 
 - `reply.intent` is one of `clarify`, `propose_duplicate`, `ticket_created`, `duplicate_linked`, `escalated`, `info`, `out_of_scope`. `missing` lists `what` and/or `where` when the assistant is asking for them.
 - `proposedDuplicate` is set while a yes/no is waiting. Show "Yes, same issue" and "No, different issue" buttons and send the `decision`. Typed text doesn't answer it. If the request closes before the decision arrives, the server rejects the decision without claiming a link succeeded.
+- `repairCheck` is set when the resident says a repair maintenance reported did not hold. Show a "No, still an issue" button for that request and send `{ "decision": { "type": "repair_not_fixed", "ticketId": "…" } }`. It does the same as the button on the request page (the resident's own decision, never the AI's), then the AI asks what is new. It clears on the resident's next message.
 - `tickets` holds the tickets created, linked or escalated in this turn, in their saved state. Refresh your list from them.
 - `selfHelp` holds the while-you-wait guides for this turn (see below). Empty when none apply.
 - `toolCalls` is what the AI actually did, with plain-language explanations. Failed calls have `success: false`. The same records are on `GET /residents/:residentId/tickets/:id/tool-outcomes`.
@@ -127,12 +128,22 @@ Each guide in the chat has **Helpful**, **Not helpful**, and **This fixed it** b
 | `POST /api/residents/:residentId/assistant/self-help/preference` | `{ enabled }` | `{ enabled }` |
 | `POST /api/residents/:residentId/assistant/self-help/feedback` | `{ guideId, rating: "helpful" \| "not_helpful" \| "fixed_it", ticketId? }` | `{ recorded: true, ticket }`, where `ticket` is the closed request or `null` |
 
+## Follow-up questions after a duplicate
+
+When a resident presses "Yes, same issue", the AI links the report and, in the same reply, asks a follow-up question about that request. It asks one question per turn, at most two, and stops after three turns or once it has an answer. What it asks depends on the request's status:
+
+- **Maintenance reported a repair** (`awaiting resident confirmation`): "Did the repair not hold, or was it never fixed?" If the resident says it is still a problem, the reply has intent `repair_not_fixed` and the chat shows the **No, still an issue** button (`repairCheck`). Pressing it reopens the request as the resident, the same as on the request page, and the AI then asks what is new.
+- **Not fixed yet** (`submitted`, `assigned`, `awaiting update`): "Has it gotten worse, and what is new?" The answer is saved to the request's timeline with `add_resident_update` (shows as "Resident update: …"). If the resident says it is getting worse, the request is also flagged to the manager.
+
+If the model forgets to ask, the safety net that links the report asks the right first question itself. Replies never show request numbers, only titles and locations.
+
 ## Tools
 
 | Tool | Calls (Dev 2) | Extra guard |
 |---|---|---|
 | `get_resident_tickets` | `listTicketsForResidentView` | Ranks open tickets by word overlap with `query` |
 | `create_ticket` | `createTicket` with actor `ai` | Blocked while a duplicate question is open; blocks the same issue twice in one chat |
+| `add_resident_update` | New `resident_update` timeline event; `routeToManager` when `gettingWorse` | The resident's own open request only; closed requests refused |
 | `link_confirmed_duplicate` | `linkDuplicate` | Only works for the ticket the resident just pressed "Yes" on; stores the resident's issue description and clarification answers |
 | `schedule_follow_up` | `scheduleFollowUp` | |
 | `send_simulated_follow_up` | `sendSimulatedFollowUp` | |

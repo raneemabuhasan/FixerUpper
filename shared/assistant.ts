@@ -1,7 +1,8 @@
 import type { Ticket } from './types.ts';
 
 export interface AssistantDecision {
-  type: 'confirm_duplicate' | 'reject_duplicate';
+  // repair_not_fixed: the resident tapped "No, still an issue" in the chat for a request maintenance reported as fixed.
+  type: 'confirm_duplicate' | 'reject_duplicate' | 'repair_not_fixed';
   ticketId: string;
 }
 
@@ -77,10 +78,13 @@ export interface AssistantTurn extends AssistantPartial {
   model: string;
   reply: {
     message: string;
-    intent: 'clarify' | 'propose_duplicate' | 'ticket_created' | 'duplicate_linked' | 'escalated' | 'info' | 'out_of_scope';
+    intent: 'clarify' | 'propose_duplicate' | 'ticket_created' | 'duplicate_linked' | 'follow_up' | 'repair_not_fixed' | 'update_saved'
+      | 'escalated' | 'info' | 'out_of_scope';
     missing: ('what' | 'where')[];
   };
   proposedDuplicate: { ticketId: string; title: string; status: string; location: string } | null;
+  // A request maintenance reported as fixed that the resident says is not: show "No, still an issue" for it.
+  repairCheck: { ticketId: string; title: string; location: string } | null;
   // Empty for hazards, baseline mode, residents who turned tips off, and issues without a guide.
   selfHelp: SelfHelpSuggestion[];
   // Removes earlier chat tips when the report becomes serious or unsuitable for resident action.
@@ -105,6 +109,8 @@ export interface ResidentChat extends ResidentChatSummary {
   messages: { role: 'resident' | 'assistant'; text: string; at: string }[];
   tickets: Ticket[];
   proposedDuplicate: AssistantTurn['proposedDuplicate'];
+  // Missing on chats saved before this existed.
+  repairCheck?: AssistantTurn['repairCheck'];
   safetyNotice: string | null;
   selfHelp: SelfHelpSuggestion[];
   interrupted: boolean;

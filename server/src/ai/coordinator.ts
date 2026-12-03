@@ -6,7 +6,7 @@ import { getResident } from '../db/people.ts';
 import { WorkflowError } from '../workflow/errors.ts';
 import { URGENT_HAZARD_MESSAGE } from '../workflow/followups.service.ts';
 import { isTerminal } from '../workflow/status.ts';
-import { getResidentTicket, type TicketView } from '../workflow/tickets.service.ts';
+import { getResidentTicket, residentAction, type TicketView } from '../workflow/tickets.service.ts';
 import { trimHistory, type AssistantMode, type Conversation, type ConversationStore } from './conversations.ts';
 import { HAZARD_NOT_ROUTED_MESSAGE, detectHazards } from './hazards.ts';
 import { findSelfHelp, suppressSelfHelp } from './selfHelp.ts';
@@ -21,9 +21,22 @@ import {
 
 export const MAX_MODEL_CALLS = 8;
 
-const SELF_HELP_INTENTS = new Set<ReplyIntent>(['clarify', 'propose_duplicate', 'ticket_created', 'duplicate_linked']);
+const SELF_HELP_INTENTS = new Set<ReplyIntent>(['clarify', 'propose_duplicate', 'ticket_created', 'duplicate_linked', 'follow_up', 'update_saved']);
 
-export type Decision = { type: 'confirm_duplicate' | 'reject_duplicate'; ticketId: string };
+// Follow-up questions about a linked request stop after this many turns, answered or not.
+export const MAX_FOLLOW_UP_TURNS = 3;
+
+const AWAITING_RESIDENT = 'awaiting resident confirmation';
+
+// The first follow-up question, used when the model does not ask one itself. Never shows request numbers.
+function firstFollowUpQuestion(ticket: TicketView): string {
+  const name = `your ${ticket.title.toLowerCase()} request (${ticket.location})`;
+  return ticket.status === AWAITING_RESIDENT
+    ? `Thanks. I added this to ${name}. Maintenance reported a repair on it: did the repair not hold, or was it never fixed?`
+    : `Thanks. I added this to ${name} instead of opening a new one. Has it gotten worse since you first reported it?`;
+}
+
+export type Decision = { type: 'confirm_duplicate' | 'reject_duplicate' | 'repair_not_fixed'; ticketId: string };
 
 export interface TurnInput {
   conversationId?: string;
@@ -96,6 +109,13 @@ function checkReply(db: DB, convo: Conversation, raw: unknown): { reply: ModelRe
     if (convo.rejectedDuplicateIds.has(id)) return { error: `The resident already said this is not the same issue as ${id}.` };
     if (!openTicket(db, convo.residentId, id)) return { error: `${id} is not one of this resident's open requests.` };
   }
+  if (reply.intent === 'repair_not_fixed') {
+    const id = reply.repairTicketId;
+    if (convo.mode !== 'coordinator') return { error: 'This assistant cannot offer repair buttons. Reply with another intent.' };
+    if (!id) return { error: 'intent "repair_not_fixed" needs repairTicketId.' };
+    if (openTicket(db, convo.residentId, id)?.status !== AWAITING_RESIDENT)
+      return { error: `${id} is not waiting for the resident to confirm a repair, so there is nothing to send back. Reply with another intent.` };
+  }
   return { reply };
 }
 
@@ -106,6 +126,12 @@ function contextNote(db: DB, convo: Conversation, hazards: string[]): string {
     lines.push(`Filed in this chat: ${convo.createdTicketIds.join(', ') || 'none'}. Linked in this chat: ${convo.linkedTicketIds.join(', ') || 'none'}.`);
     lines.push(`Issue details reported so far: ${convo.reportParts.join(' / ') || 'none'}.`);
     lines.push(`Waiting for the resident's yes/no on a duplicate: ${convo.pendingDuplicate?.ticketId ?? 'none'}.`);
+    const followUp = convo.followUp ? openTicket(db, convo.residentId, convo.followUp.ticketId) : null;
+    if (followUp)
+      lines.push(`Follow-up in progress on linked request ${followUp.id} ("${followUp.title}", ${followUp.location}), status "${followUp.status}". `
+        + (followUp.status === AWAITING_RESIDENT
+          ? 'Maintenance reported a repair and is waiting for the resident: ask whether it did not hold or was never fixed; if still a problem, use intent "repair_not_fixed".'
+          : 'Not fixed yet: ask whether it got worse and what is new, then save the answer with add_resident_update.'));
   }
   lines.push(`Urgent hazard check: ${hazards.length ? hazards.join(', ') : 'none'}.`);
   return `[App context, not written by the resident]\n${lines.join('\n')}`;
@@ -123,6 +149,10 @@ export async function runTurn(db: DB, model: ModelClient | null, store: Conversa
 
   if (!input.decision && convo.pendingDuplicate && !openTicket(db, residentId, convo.pendingDuplicate.ticketId))
     convo.pendingDuplicate = null;
+  // The "No, still an issue" button only stands until the resident's next move.
+  const repairCheck = convo.repairCheck;
+  convo.repairCheck = null;
+  let reopened: TicketView | null = null;
 
   // Resident decisions come only from the buttons, and only for the ticket the assistant actually proposed.
   let residentText = typed;
@@ -130,6 +160,19 @@ export async function runTurn(db: DB, model: ModelClient | null, store: Conversa
   const decision = input.decision;
   if (decision) {
     if (mode !== 'coordinator') throw new AssistantError('INVALID_DECISION', 'The baseline assistant does not propose duplicates.');
+  }
+  if (decision?.type === 'repair_not_fixed') {
+    // The resident's own "No, still an issue", the same action as on the request page. Only for the request offered.
+    if (repairCheck !== decision.ticketId || openTicket(db, residentId, decision.ticketId)?.status !== AWAITING_RESIDENT) {
+      throw new AssistantError('INVALID_DECISION', 'That request is no longer waiting for your confirmation. Check it under My requests.', {
+        conversationId: convo.id, safetyNotice: null, hazards: [], tickets: [], toolCalls: [],
+      });
+    }
+    reopened = residentAction(db, residentId, decision.ticketId, { type: 'resident_confirm', resolved: false });
+    convo.followUp = { ticketId: reopened.id, turns: 0 };
+    residentText = `[Resident pressed "No, still an issue" for ${reopened.id}. It is back with maintenance, status "${reopened.status}". Ask if there is anything new maintenance should know.]`;
+    if (typed) residentText += `\n${typed}`;
+  } else if (decision) {
     const pending = convo.pendingDuplicate;
     if (!pending || pending.ticketId !== decision.ticketId)
       throw new AssistantError('INVALID_DECISION', `There is no open duplicate question about ${decision.ticketId}.`);
@@ -165,7 +208,7 @@ export async function runTurn(db: DB, model: ModelClient | null, store: Conversa
     ctx: { db, residentId, conversation: convo },
     tools: mode === 'coordinator' ? ACTION_TOOLS : BASELINE_TOOLS,
     toolCalls: [],
-    tickets: new Map(),
+    tickets: new Map(reopened ? [[reopened.id, reopened]] : []),
   };
   const urgentRouted = () =>
     state.toolCalls.some(c => c.name === TOOL_NAMES.routeToManager && c.success && (c.args as { urgent?: boolean }).urgent === true);
@@ -254,7 +297,7 @@ export async function runTurn(db: DB, model: ModelClient | null, store: Conversa
     if (mode === 'coordinator' && convo.confirmedDuplicate) {
       const linked = runTool(state, TOOL_NAMES.linkConfirmedDuplicate, { ticketId: convo.confirmedDuplicate.ticketId, reportText: convo.confirmedDuplicate.reportText });
       if (linked.record.success)
-        reply = { message: `Thanks. I added this to your existing request ${linked.record.ticketId} instead of opening a new one.`, intent: 'duplicate_linked' };
+        reply = { message: firstFollowUpQuestion(getResidentTicket(db, residentId, linked.record.ticketId!)), intent: 'duplicate_linked' };
       else {
         convo.pendingDuplicate = null;
         reply = { message: `Your report was not linked. ${linked.record.explanation}`, intent: 'info' };
@@ -266,6 +309,21 @@ export async function runTurn(db: DB, model: ModelClient | null, store: Conversa
 
     if (reply.intent === 'propose_duplicate' && reply.proposedDuplicateTicketId)
       convo.pendingDuplicate = { ticketId: reply.proposedDuplicateTicketId, reportText: reportText || typed };
+
+    // Follow-up bookkeeping: offer the repair button, and stop asking once the answer is saved, a new issue is filed,
+    // or after a few turns.
+    const succeeded = (name: string) => state.toolCalls.some(c => c.success && c.name === name);
+    if (reply.intent === 'repair_not_fixed' && reply.repairTicketId) {
+      convo.repairCheck = reply.repairTicketId;
+      convo.followUp = null;
+    } else if (convo.followUp) {
+      const justLinked = succeeded(TOOL_NAMES.linkConfirmedDuplicate) || reopened;
+      if (succeeded(TOOL_NAMES.addResidentUpdate) || succeeded(TOOL_NAMES.createTicket)
+        || !openTicket(db, residentId, convo.followUp.ticketId)) convo.followUp = null;
+      else if (!justLinked && ++convo.followUp.turns >= MAX_FOLLOW_UP_TURNS) convo.followUp = null;
+    }
+    const repairTicket = convo.repairCheck ? openTicket(db, residentId, convo.repairCheck) : null;
+    if (repairTicket?.status !== AWAITING_RESIDENT) convo.repairCheck = null;
 
     const pending = convo.pendingDuplicate ? openTicket(db, residentId, convo.pendingDuplicate.ticketId) : null;
     if (convo.pendingDuplicate && !pending) convo.pendingDuplicate = null;
@@ -293,8 +351,8 @@ export async function runTurn(db: DB, model: ModelClient | null, store: Conversa
       }));
     };
 
-    if (state.toolCalls.some(c => c.success && (c.name === TOOL_NAMES.createTicket || c.name === TOOL_NAMES.linkConfirmedDuplicate))
-      || reply.intent === 'out_of_scope') convo.reportParts = [];
+    if (state.toolCalls.some(c => c.success && (c.name === TOOL_NAMES.createTicket || c.name === TOOL_NAMES.linkConfirmedDuplicate
+      || c.name === TOOL_NAMES.addResidentUpdate)) || reply.intent === 'out_of_scope' || reopened) convo.reportParts = [];
 
     convo.history = trimHistory([
       ...convo.history,
@@ -308,6 +366,7 @@ export async function runTurn(db: DB, model: ModelClient | null, store: Conversa
       model: model.name,
       reply: { message: reply.message, intent: reply.intent, missing: reply.missing ?? [] },
       proposedDuplicate: pending ? { ticketId: pending.id, title: pending.title, status: pending.status, location: pending.location } : null,
+      repairCheck: convo.repairCheck && repairTicket ? { ticketId: repairTicket.id, title: repairTicket.title, location: repairTicket.location } : null,
       safetyNotice: safetyNotice(),
       hazards,
       tickets,

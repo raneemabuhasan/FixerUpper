@@ -11,6 +11,8 @@ export const EVENT_TYPES = [
   'reopened',
   'cancelled',
   'duplicate_linked',
+  // Dev 3: a resident's follow-up detail on an existing request, saved by the assistant.
+  'resident_update',
   'follow_up_scheduled',
   'follow_up_sent',
   'escalated',
