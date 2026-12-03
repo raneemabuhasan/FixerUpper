@@ -2501,6 +2501,29 @@ aside span {
   margin-bottom: var(--landing-content-gap);
 }
 
+/* Landing: Resident and Staff sign-in buttons stay together as one row. */
+.landing-signin-group {
+  display: flex;
+  gap: 12px;
+}
+
+.landing-signin-group .button {
+  text-align: center;
+  white-space: nowrap;
+}
+
+@media(max-width:850px) {
+  .landing-signin-group {
+    margin-top: 8px;
+  }
+
+  .landing-signin-group .button {
+    flex: 1 1 0;
+    margin-top: 0;
+    padding-inline: 12px;
+  }
+}
+
 /* Chat history lives in the main navigation, leaving intake centered on the page. */
 .content.chat-content { width: 100%; max-width: 1260px; padding: 32px 4%; }
 .chat-workspace { min-width: 0; }

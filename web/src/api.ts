@@ -10,6 +10,36 @@ export class ApiError extends Error {
   }
 }
 
+export interface StaffMember { id: string; name: string; role: 'manager' | 'technician' }
+
+// Ticket as returned by the staff routes: the shared Ticket plus backend fields.
+export interface StaffTicket extends Ticket {
+  createdAt: string;
+  assigneeId: string | null;
+  escalated: boolean;
+  nextFollowUpAt: string | null;
+  residentName?: string;
+  residentUnit?: string;
+}
+
+export interface StaffQueues {
+  open: StaffTicket[];
+  awaitingConfirmation: StaffTicket[];
+  overdue: StaffTicket[];
+  managerQueue: StaffTicket[];
+}
+
+export interface ProcessedFollowUp {
+  followUpId: number;
+  ticketId: string;
+  dueAt: string;
+  action: 'reminder' | 'escalate';
+  recipientName: string | null;
+  text: string;
+}
+
+export interface ClockAdvanceResult { clock: string; processed: ProcessedFollowUp[] }
+
 // Synthetic demo identities. The server validates resident scope on every request.
 export const residents = [{ id: 'mina', name: 'Mina', unit: '204' }, { id: 'alex', name: 'Alex', unit: '108' }];
 
@@ -81,5 +111,36 @@ export const api = {
   },
   link(id: string, residentId: string, reportText: string) {
     return request<Ticket>(`${ticketsPath(residentId, id)}/link`, { reportText });
+  },
+  // Staff operations. There is deliberately no staff resolve call: only residents resolve tickets.
+  staffList() {
+    return request<StaffMember[]>('/staff');
+  },
+  staffQueues() {
+    return request<StaffQueues>('/staff/queues');
+  },
+  staffAssign(id: string, staffId: string, assigneeId: string) {
+    return request<StaffTicket>(`/staff/tickets/${encodeURIComponent(id)}/assign`, { staffId, assigneeId });
+  },
+  staffInspect(id: string, staffId: string, note: string) {
+    return request<StaffTicket>(`/staff/tickets/${encodeURIComponent(id)}/inspect`, { staffId, note });
+  },
+  staffRepair(id: string, staffId: string, note: string) {
+    return request<StaffTicket>(`/staff/tickets/${encodeURIComponent(id)}/repair`, { staffId, note });
+  },
+  staffRequestConfirmation(id: string, staffId: string, note?: string) {
+    return request<StaffTicket>(`/staff/tickets/${encodeURIComponent(id)}/request-confirmation`, note ? { staffId, note } : { staffId });
+  },
+  staffReviewEscalation(id: string, staffId: string, note: string) {
+    return request<StaffTicket>(`/staff/tickets/${encodeURIComponent(id)}/escalation/review`, { staffId, note });
+  },
+  clock() {
+    return request<{ clock: string }>('/clock');
+  },
+  advanceClock(hours: number) {
+    return request<ClockAdvanceResult>('/clock/advance', { hours });
+  },
+  resetDemo() {
+    return request<{ ok: boolean; clock: string }>('/demo/reset', {});
   },
 };
