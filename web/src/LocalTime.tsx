@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react';
+import { formatLocalDate, formatLocalTime, formatRelativeTime } from './timeFormatting';
 
-function useNow() {
+function useNow(refreshing = true) {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
+    if (!refreshing) return;
     const refresh = () => setNow(new Date());
+    refresh();
     const timer = window.setInterval(refresh, 15_000);
     window.addEventListener('focus', refresh);
     document.addEventListener('visibilitychange', refresh);
@@ -12,33 +15,21 @@ function useNow() {
       window.removeEventListener('focus', refresh);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, []);
+  }, [refreshing]);
   return now;
 }
 
-export function formatLocalTime(at: string) {
-  return new Date(at).toLocaleString(undefined, {
-    month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
-  });
-}
-
 export function LocalTime({ at, relative = false }: { at: string; relative?: boolean }) {
-  const now = useNow();
+  const now = useNow(relative);
   const exact = formatLocalTime(at);
-  const elapsed = now.getTime() - Date.parse(at);
-  let label = exact;
-  if (relative && elapsed >= 0 && elapsed < 86_400_000) {
-    const formatter = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
-    label = elapsed < 60_000 ? formatter.format(0, 'second')
-      : elapsed < 3_600_000 ? formatter.format(-Math.floor(elapsed / 60_000), 'minute')
-        : formatter.format(-Math.floor(elapsed / 3_600_000), 'hour');
-  }
+  const label = relative ? formatRelativeTime(at, now) : formatLocalDate(at);
   return <time dateTime={at} title={exact} aria-label={exact}>{label}</time>;
 }
 
-export function LocalClock() {
+export function LocalDate() {
   const now = useNow();
-  return <time dateTime={now.toISOString()}>{now.toLocaleString(undefined, {
-    weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
+  const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  return <time dateTime={day}>{now.toLocaleDateString(undefined, {
+    weekday: 'long', month: 'long', day: 'numeric',
   })}</time>;
 }

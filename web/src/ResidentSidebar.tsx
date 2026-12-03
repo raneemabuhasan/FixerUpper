@@ -83,7 +83,7 @@ export function ResidentSidebar({ resident, onSignOut, open, mobileOpen, onColla
                 : <nav aria-label="Recent maintenance chats">{['Today', 'Yesterday', 'Earlier'].map(group => {
                   const items = chats.filter(chat => chatDay(chat.updatedAt, now) === group);
                   return items.length ? <div className="resident-chat-group" key={group}><h3>{group}</h3>{items.map(chat => <Link key={chat.id} to={`/app/new?chat=${encodeURIComponent(chat.id)}`} state={{ reopenChat: true }} className={`resident-chat-link${selectedId === chat.id ? ' is-selected' : ''}`} aria-current={selectedId === chat.id ? 'page' : undefined} aria-disabled={disabled || undefined} onClick={event => { if (disabled) event.preventDefault(); else onMobileClose(); }}>
-                    <span className="resident-chat-title">{chat.title}</span><span className="resident-chat-time"><LocalTime at={chat.updatedAt} relative />{chat.demo && ' · Demo'}</span>
+                    <span className="resident-chat-title">{chat.title}</span><span className="resident-chat-time"><LocalTime at={chat.updatedAt} />{chat.demo && ' · Demo'}</span>
                   </Link>)}</div> : null;
                 })}</nav>}
           </div>
