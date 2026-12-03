@@ -1,8 +1,11 @@
+import { submissionTime } from './timeFormatting';
+import { LocalDate, LocalTime } from './LocalTime';
 import { useState, useEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter, Routes, Route, Link, NavLink, useNavigate, useParams, useSearchParams, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Link, useNavigate, useParams, useSearchParams, useLocation, Navigate } from 'react-router-dom';
 import { api, residents } from './api';
-import { AssistantChat } from './AssistantChat';
+import { ChatWorkspace } from './ChatWorkspace';
+import { ResidentSidebar, SidebarIcon } from './ResidentSidebar';
 import type { Ticket } from '../../shared/types';
 import './style.css';
 import { CaretSwap } from './components/ui/caret-swap';
@@ -14,13 +17,12 @@ import type { ChartPoint, ChartSeries } from './components/ui/chart';
 import { RequestProgress } from './RequestProgress';
 import { RequestList } from './RequestList';
 import { RequestTabs } from './RequestTabs';
-import { ProfileMenu } from './ProfileMenu';
 import { Signin } from './Signin';
 import { StaffTipsPage } from './StaffTipsPage';
 import { StaffDashboard } from './StaffDashboard';
 import { StaffSignin } from './StaffSignin';
 import { ActivityTimeline } from './ActivityTimeline';
-import { getSavedTheme, ThemeToggle } from './ThemeToggle';
+import { getSavedTheme } from './ThemeToggle';
 import type { Theme } from './ThemeToggle';
 
 const heroSubtitle = 'Home maintenance, with follow-through. A little more peace of mind.';
@@ -256,7 +258,17 @@ function Workspace() {
   const loadVersion = useRef(0);
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
-  const path = window.location.pathname;
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [isMobileNav, setIsMobileNav] = useState(() => window.matchMedia('(max-width: 850px)').matches);
+  const [chatRevision, setChatRevision] = useState(0);
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 850px)');
+    const update = () => { setIsMobileNav(media.matches); if (!media.matches) setMobileNavOpen(false); };
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+  const { pathname: path } = useLocation();
   async function load() {
     if (!residentId) return;
     const version = ++loadVersion.current;
@@ -309,38 +321,19 @@ function Workspace() {
         {t.title}</h3>
       {!dashboard && <p className="ticket-report-summary"><span>Reported:</span> {t.description}</p>}
       {dashboard && <p>{t.location}</p>}
+      <p className="muted">Updated <LocalTime at={t.updatedAt} /></p>
     </div>
     <span className={'badge ' + (t.status === 'resolved' ? 'green' : '')}>
       {t.status}</span>
   </Link>) :
     <p className="empty">{emptyMessage}</p>;
-  return (<div className="workspace" data-theme={theme}>
-    <aside>
-      <Link to="/app" className="logo" aria-label="Resident overview">◈</Link>
-      <NavLink to="/app" end>
-        <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-          <path d="M5 2h2c.465 0 .697 0 .891.03A2.5 2.5 0 0 1 9.97 4.11c.03.193.03.425.03.89s0 .697-.03.891A2.5 2.5 0 0 1 7.89 7.97C7.697 8 7.465 8 7 8H5c-.465 0-.697 0-.891-.03A2.5 2.5 0 0 1 2.03 5.89C2 5.697 2 5.465 2 5s0-.697.03-.891A2.5 2.5 0 0 1 4.11 2.03C4.303 2 4.535 2 5 2m1 10c1.4 0 2.1 0 2.635.273a2.5 2.5 0 0 1 1.092 1.092C10 13.9 10 14.6 10 16v2c0 1.4 0 2.1-.273 2.635a2.5 2.5 0 0 1-1.092 1.092C8.1 22 7.4 22 6 22s-2.1 0-2.635-.273a2.5 2.5 0 0 1-1.093-1.092C2 20.1 2 19.4 2 18v-2c0-1.4 0-2.1.272-2.635a2.5 2.5 0 0 1 1.093-1.092C3.9 12 4.6 12 6 12M18 2c1.4 0 2.1 0 2.635.272a2.5 2.5 0 0 1 1.092 1.093C22 3.9 22 4.6 22 6v2c0 1.4 0 2.1-.273 2.635a2.5 2.5 0 0 1-1.092 1.092C20.1 12 19.4 12 18 12s-2.1 0-2.635-.273a2.5 2.5 0 0 1-1.092-1.092C14 10.1 14 9.4 14 8V6c0-1.4 0-2.1.273-2.635a2.5 2.5 0 0 1 1.092-1.093C15.9 2 16.6 2 18 2m-1 14h2c.465 0 .697 0 .891.03a2.5 2.5 0 0 1 2.078 2.079c.031.194.031.426.031.891s0 .697-.03.891a2.5 2.5 0 0 1-2.079 2.078C19.697 22 19.465 22 19 22h-2c-.465 0-.697 0-.891-.03a2.5 2.5 0 0 1-2.078-2.079C14 19.697 14 19.465 14 19s0-.697.03-.891a2.5 2.5 0 0 1 2.079-2.078C16.303 16 16.535 16 17 16" />
-        </svg>
-        <span>Overview</span>
-      </NavLink>
-      <NavLink to="/app/requests">
-        <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-          <path d="M13 5h9m-9 7h9m-9 7h9M2 17.286 3.875 19S6.164 15.8 8 15m-3.12-5h.24c1.008 0 1.512 0 1.897-.196a1.8 1.8 0 0 0 .787-.787C8 8.632 8 8.128 8 7.12v-.24c0-1.008 0-1.512-.196-1.897a1.8 1.8 0 0 0-.787-.787C6.632 4 6.128 4 5.12 4h-.24c-1.008 0-1.512 0-1.897.196a1.8 1.8 0 0 0-.787.787C2 5.368 2 5.872 2 6.88v.24c0 1.008 0 1.512.196 1.897a1.8 1.8 0 0 0 .787.787C3.368 10 3.872 10 4.88 10" />
-        </svg>
-        <span>My requests</span>
-      </NavLink>
-      <div className="sidebar-bottom">
-        <ThemeToggle theme={theme} onChange={changeTheme} />
-        RESIDENT
-        <br />
-        WORKSPACE</div>
-    </aside>
+  return (<div className={`workspace${sidebarOpen ? ' sidebar-open' : ' sidebar-collapsed'}`} data-theme={theme}>
+    <ResidentSidebar key={resident.id} resident={resident} onSignOut={() => { setMobileNavOpen(false); sessionStorage.removeItem('resident'); nav('/', { replace: true }); }} open={sidebarOpen} mobileOpen={mobileNavOpen} onCollapse={() => setSidebarOpen(false)} onMobileClose={() => setMobileNavOpen(false)} theme={theme} onThemeChange={changeTheme} revision={chatRevision} disabled={busy} />
     <div className="workspace-body">
-      <header>
+      <header className={path === '/app/new' ? 'chat-header' : undefined}>
+        {(isMobileNav || !sidebarOpen) && <button type="button" className="resident-nav-toggle" aria-label="Toggle navigation" aria-expanded={isMobileNav ? mobileNavOpen : sidebarOpen} aria-controls={isMobileNav ? 'resident-mobile-navigation' : 'resident-navigation'} onClick={() => isMobileNav ? setMobileNavOpen(true) : setSidebarOpen(value => !value)}><SidebarIcon /></button>}
         <div className="overview-meta workspace-date">
-          <time dateTime={new Date().toLocaleDateString('en-CA')}>
-            {new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}
-          </time>
+          <LocalDate />
           <span className="unit-badge">Unit {resident.unit}</span>
         </div>
         <div className="search-field">
@@ -354,12 +347,9 @@ function Workspace() {
         }} />
         </div>
         {path !== '/app/new' && <Link className="button" to="/app/new">＋ New request</Link>}
-        <ProfileMenu resident={resident} theme={theme} onThemeChange={changeTheme} onSignOut={() => {
-          sessionStorage.removeItem('resident');
-          nav('/', { replace: true });
-        }} />
+
       </header>
-      <main className={`content${path === '/app' ? ' overview-content' : ''}`}>
+      <main className={`content${path === '/app' ? ' overview-content' : path === '/app/new' ? ' chat-content' : ''}`}>
         {actionError && <div role="alert" className="notice">{actionError}<button onClick={() => setActionError('')}>Dismiss</button></div>}
         {error &&
           <div role="alert" className="notice">
@@ -369,14 +359,15 @@ function Workspace() {
         {loading ?
           <p>Loading your workspace…</p>
           : path === '/app/new' ?
-            <AssistantChat key={residentId} residentId={residentId!} onSaved={load} onBusyChange={setBusy} disabled={busy} />
+            <ChatWorkspace key={residentId} residentId={residentId!} onSaved={async () => { await load(); setChatRevision(value => value + 1); }} onBusyChange={setBusy} disabled={busy} />
             : id ? selected ?
               <>
                 <div className="request-detail-header">
                   <Link className="request-back" to="/app/requests">← My requests</Link>
                   <h1>{selected.title}</h1>
                   <div className="request-detail-meta">
-                    <span>Updated <time dateTime={selected.updatedAt}>{new Date(selected.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</time></span>
+                    <span>Updated <LocalTime at={selected.updatedAt} /></span>
+                    {submissionTime(selected) && <span>Submitted <LocalTime at={submissionTime(selected)!} relative /></span>}
                   </div>
                 </div>
                 <section className="card request-detail-card" aria-label="Request progress and details">
@@ -392,7 +383,7 @@ function Workspace() {
                   {selected.events.some(event => event.kind === 'worker') && <section className="request-detail-section maintenance-updates">
                     <h3>Maintenance updates</h3>
                     {selected.events.filter(event => event.kind === 'worker').slice().reverse().map((event, index) => <article className="maintenance-update" key={index}>
-                      <time dateTime={event.at}>{new Date(event.at).toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })}</time>
+                      <LocalTime at={event.at} />
                       <p>{event.text}</p>
                     </article>)}
                   </section>}

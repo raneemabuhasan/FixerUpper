@@ -1,7 +1,7 @@
 import type { AssistantTurn, SelfHelpSuggestion } from '../../../shared/assistant.ts';
 // Runs one chat turn: resident message in, model and tool calls, one structured reply out.
 // Human decisions (duplicate yes/no) come from interface buttons and are never inferred by the model.
-import type { DB } from '../db/connection.ts';
+import { transaction, type DB } from '../db/connection.ts';
 import { getResident } from '../db/people.ts';
 import { WorkflowError } from '../workflow/errors.ts';
 import { URGENT_HAZARD_MESSAGE } from '../workflow/followups.service.ts';
@@ -55,6 +55,7 @@ const UNAVAILABLE_MESSAGE =
   'The assistant is unavailable right now. Anything already saved stays saved. Please try again in a moment.';
 
 interface TurnState {
+  store: ConversationStore;
   ctx: ToolContext;
   tools: AiTool[];
   toolCalls: ToolCallRecord[];
@@ -62,10 +63,14 @@ interface TurnState {
 }
 
 function runTool(state: TurnState, name: string, args: unknown) {
-  const exec = executeTool(state.ctx, state.tools, name, args);
-  state.toolCalls.push(exec.record);
-  if (exec.ticket) state.tickets.set(exec.ticket.id, exec.ticket);
-  return exec;
+  // Ticket changes and their continuation checkpoint commit together.
+  return transaction(state.ctx.db, () => {
+    const exec = executeTool(state.ctx, state.tools, name, args);
+    state.toolCalls.push(exec.record);
+    if (exec.ticket) state.tickets.set(exec.ticket.id, exec.ticket);
+    state.store.save(state.ctx.conversation);
+    return exec;
+  });
 }
 
 function openTicket(db: DB, residentId: string, id: string): TicketView | null {
@@ -99,6 +104,7 @@ function contextNote(db: DB, convo: Conversation, hazards: string[]): string {
   const lines = [`Resident: ${resident.name}, unit ${resident.unit}.`];
   if (convo.mode === 'coordinator') {
     lines.push(`Filed in this chat: ${convo.createdTicketIds.join(', ') || 'none'}. Linked in this chat: ${convo.linkedTicketIds.join(', ') || 'none'}.`);
+    lines.push(`Issue details reported so far: ${convo.reportParts.join(' / ') || 'none'}.`);
     lines.push(`Waiting for the resident's yes/no on a duplicate: ${convo.pendingDuplicate?.ticketId ?? 'none'}.`);
   }
   lines.push(`Urgent hazard check: ${hazards.length ? hazards.join(', ') : 'none'}.`);
@@ -114,6 +120,9 @@ export async function runTurn(db: DB, model: ModelClient | null, store: Conversa
 
   const convo = store.getOrCreate(residentId, input.conversationId, mode);
   if (convo.busy) throw new AssistantError('BUSY', 'The assistant is still answering your last message.');
+
+  if (!input.decision && convo.pendingDuplicate && !openTicket(db, residentId, convo.pendingDuplicate.ticketId))
+    convo.pendingDuplicate = null;
 
   // Resident decisions come only from the buttons, and only for the ticket the assistant actually proposed.
   let residentText = typed;
@@ -152,6 +161,7 @@ export async function runTurn(db: DB, model: ModelClient | null, store: Conversa
   }
   const hazards = detectHazards(`${reportText}\n${typed}`);
   const state: TurnState = {
+    store,
     ctx: { db, residentId, conversation: convo },
     tools: mode === 'coordinator' ? ACTION_TOOLS : BASELINE_TOOLS,
     toolCalls: [],
@@ -180,6 +190,8 @@ export async function runTurn(db: DB, model: ModelClient | null, store: Conversa
     tickets: [...state.tickets.values()],
     toolCalls: state.toolCalls,
   });
+
+  store.save(convo);
 
   if (!model) {
     convo.confirmedDuplicate = null;
@@ -306,5 +318,6 @@ export async function runTurn(db: DB, model: ModelClient | null, store: Conversa
   } finally {
     convo.confirmedDuplicate = null;
     convo.busy = false;
+    store.save(convo);
   }
 }

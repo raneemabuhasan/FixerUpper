@@ -83,7 +83,6 @@ export function SelfHelpTips({ residentId, guides, disabled, onSaved, onTurnOff 
         <summary>
           <span className="self-help-guide-heading">
             <span className="self-help-guide-title">{guide.title}</span>
-            {guide.ticketId && <span className="muted self-help-request">Request {guide.ticketId}</span>}
             <span className="self-help-description">Safe steps you can try while maintenance reviews your request.</span>
           </span>
           <span className="self-help-toggle"><span className="show-tips">Show tips</span><span className="hide-tips">Hide tips</span><span className="self-help-chevron" aria-hidden="true">⌄</span></span>
@@ -95,7 +94,7 @@ export function SelfHelpTips({ residentId, guides, disabled, onSaved, onTurnOff 
 
         {state.fix === 'fixed' ? <p role="status" className="self-help-done">
           {state.closedTicketId
-            ? `Glad it's fixed! ${state.closedTicketId} is closed and stays in your history as fixed by you.`
+            ? "Glad it's fixed! Your request is closed and stays in your history as fixed by you."
             : "Glad the tips helped! Your feedback was saved. No request was closed; if you have an open request, review it under My requests."}
         </p> : <div className="self-help-actions">
           {state.rated
@@ -107,7 +106,7 @@ export function SelfHelpTips({ residentId, guides, disabled, onSaved, onTurnOff 
             </div>}
           <div className="self-help-resolution">
           {state.fix === 'confirm' && guide.ticketId ? <div className="notice">
-            <p>Close request <strong>{guide.ticketId}</strong>? It stays in your history as fixed by you, and maintenance won't come out for it.</p>
+            <p>Close the request for <strong>{guide.title}</strong>? It stays in your history as fixed by you, and maintenance won't come out for it.</p>
             <button type="button" disabled={busy} onClick={() => fixed(guide)}>Yes, close it</button>
             <button type="button" className="secondary" disabled={busy} onClick={() => update(key, { fix: 'idle' })}>Keep it open</button>
           </div> : <button type="button" disabled={busy} onClick={() => (guide.ticketId ? update(key, { fix: 'confirm' }) : fixed(guide))}>

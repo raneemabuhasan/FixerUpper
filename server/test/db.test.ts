@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openDatabase } from '../src/db/connection.ts';
 import { initDatabase } from '../src/db/init.ts';
-import { advanceClock } from '../src/db/clock.ts';
+import { advanceClock, useLiveClock } from '../src/db/clock.ts';
 import { listEvents } from '../src/workflow/events.ts';
 import { migrate } from '../src/db/migrate.ts';
 import { resetDatabase } from '../src/db/reset.ts';
@@ -16,10 +16,27 @@ import { applyAction } from '../src/workflow/transitions.ts';
 import { createApp } from '../src/app.ts';
 import { dumpAll, eventTypes, freshDb, mina, tech } from './helpers.ts';
 
+test('live clock uses current UTC time without changing isolated demo clocks', () => {
+  const live = freshDb();
+  const demo = freshDb();
+  try {
+    useLiveClock(live);
+    const before = Date.now();
+    const timestamp = getNow(live);
+    expect(Date.parse(timestamp)).toBeGreaterThanOrEqual(before);
+    expect(Date.parse(timestamp)).toBeLessThanOrEqual(Date.now());
+    expect(timestamp.endsWith('Z')).toBe(true);
+    expect(getNow(demo)).toBe(SEED_CLOCK);
+  } finally {
+    live.close();
+    demo.close();
+  }
+});
+
 describe('migrations', () => {
   test('are tracked and only applied once', () => {
     const db = openDatabase(':memory:');
-    expect(migrate(db)).toEqual(['001_init.sql', '002_follow_ups.sql', '003_self_help.sql', '004_reporting_chats.sql']);
+    expect(migrate(db)).toEqual(['001_init.sql', '002_follow_ups.sql', '003_self_help.sql', '004_reporting_chats.sql', '005_resident_chat_history.sql']);
     expect(migrate(db)).toEqual([]);
   });
 

@@ -1,6 +1,6 @@
 import type { ReportingConversation, Ticket } from '../../shared/types';
 import type {
-  AssistantInput, AssistantPartial, AssistantStatus, AssistantTurn, SelfHelpFeedbackInput, SelfHelpFeedbackResult, SelfHelpPreference, SelfHelpSummary,
+  ResidentChat, ResidentChatSummary, AssistantInput, AssistantPartial, AssistantStatus, AssistantTurn, SelfHelpFeedbackInput, SelfHelpFeedbackResult, SelfHelpPreference, SelfHelpSummary,
 } from '../../shared/assistant';
 
 export class ApiError extends Error {
@@ -70,6 +70,12 @@ function ticketsPath(residentId: string, id?: string): string {
 }
 
 export const api = {
+  chats(residentId: string) {
+    return request<ResidentChatSummary[]>(`/residents/${encodeURIComponent(residentId)}/chats`);
+  },
+  chat(residentId: string, chatId: string) {
+    return request<ResidentChat>(`/residents/${encodeURIComponent(residentId)}/chats/${encodeURIComponent(chatId)}`);
+  },
   reportingHistory(residentId: string, ticketId: string) {
     return request<ReportingConversation[]>(`${ticketsPath(residentId, ticketId)}/reporting-history`);
   },

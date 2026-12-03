@@ -1,3 +1,5 @@
+import { residentMessage } from './residentMessage';
+import { LocalTime } from './LocalTime';
 import { useEffect, useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { ReportingConversation } from '../../shared/types';
@@ -37,10 +39,10 @@ export function ReportingHistory({ residentId, ticketId, children }: { residentI
             : <>
               <p className="muted">Read-only history. A conversation may cover more than one request. Current status and actions are shown above.</p>
               {chats.map((chat, index) => <section className="reporting-conversation" key={chat.id} aria-label={`Reporting conversation ${index + 1}`}>
-                <h4>Reported {new Date(chat.createdAt).toLocaleString()}</h4>
+                <h4>Reported <LocalTime at={chat.createdAt} /></h4>
                 <ol>{chat.messages.map((message, messageIndex) => <li key={messageIndex} className={`reporting-message ${message.role}`}>
-                  <div><strong>{message.role === 'resident' ? 'You' : 'Assistant'}</strong><time dateTime={message.at}>{new Date(message.at).toLocaleString()}</time></div>
-                  <p>{message.text}</p>
+                  <div><strong>{message.role === 'resident' ? 'You' : 'Assistant'}</strong><LocalTime at={message.at} /></div>
+                  <p>{message.role === 'assistant' ? residentMessage(message.text) : message.text}</p>
                 </li>)}</ol>
               </section>)}
             </>}

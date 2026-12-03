@@ -93,7 +93,13 @@ Optional `"mode": "baseline"` uses the intake-only baseline (see Dev 4 below).
 | `AI_UNAVAILABLE` | 503 | No key, network error or provider error. Anything already saved stays saved and is included in the error response; retry with the same `conversationId`. |
 | `AI_INCOMPLETE` | 503 | The model didn't finish within 8 calls. Anything already saved stays saved. |
 
-Chats are kept in server memory and cleared by `POST /api/demo/reset`. A restart or an unknown `conversationId` starts a new chat; tickets and history are in SQLite and are not affected.
+Chats, messages, request associations, and sanitized continuation state are stored in SQLite. They survive refreshes, sign-out, and server restarts. Unknown, foreign-resident, and reset conversation IDs return 404 instead of silently starting another chat. Omit `conversationId` to start a new conversation. `POST /api/demo/reset` deletes saved chat history along with demo tickets.
+
+**`GET /api/residents/:residentId/chats`** returns `{ id, title, createdAt, updatedAt, demo }[]`, newest activity first. Titles use the first reported issue, then the first linked request title when available. A blank new-chat draft creates no database row.
+
+**`GET /api/residents/:residentId/chats/:chatId`** adds `messages` (`role`, `text`, `at`), current linked `tickets`, `proposedDuplicate`, `safetyNotice`, `selfHelp`, and `interrupted`. This read does not run model or workflow actions. Closed duplicate suggestions do not return confirmation buttons. Legacy transcript-only chats remain readable and use their visible history when continued. Internal state is never returned to the browser.
+
+The message endpoint also accepts an optional `requestId` (up to 64 characters). The browser generates a UUID for each send attempt. Reusing it returns the saved response without running tools again, including when the first response was lost before the browser learned the conversation ID. Incomplete attempts return 409 and require checking saved requests; they are never replayed automatically. An explicit retry after a failed reply uses a new attempt ID, and the UI offers it only when no mutating tool succeeded. Resident messages are committed before model calls. Workflow tool effects and continuation checkpoints commit together. No provider payloads, prompts, or tool arguments are persisted in chat history or continuation snapshots.
 
 ## While-you-wait tips
 
@@ -171,14 +177,14 @@ These run in code, so they work even when the model doesn't follow instructions:
 
 The Report issue screen checks `/api/assistant/status` and provides the conversation UI when available. New requests use the assistant exclusively; without a model, the composer is disabled and an unavailable notice is shown. The browser sends only coordinator messages and explicit duplicate decisions; baseline mode remains an evaluation API option.
 
-Conversation state lives in the component and resets when leaving the intake screen, switching residents, signing out, or starting a new chat. A replacement conversation ID from a restarted/reset server clears the old transcript. The server never persists chat drafts.
+The main resident navigation has a collapsible Recent chats section, available from all resident screens. The whole navigation can collapse offscreen on desktop and opens as a modal drawer on smaller screens. Resolve branding stays at the top. The sidebar footer contains Resident workspace controls: the resident name and unit open the account menu (including Sign out), and a separate labeled Appearance toggle changes light/dark mode. Appearance is not duplicated in the account menu. Chats are grouped under Today, Yesterday, and Earlier using the browser timezone. Selecting a chat restores its transcript, current saved-request cards, tips, and any still-valid duplicate question. The `chat` URL query parameter restores the selected conversation after refresh. New request opens a fresh conversation in the same layout; unsent text is not saved. Resident switching clears the mounted workspace and loads only the selected resident's history.
 
 The browser displays fixed safety notices and tool outcomes, including partial work returned with errors, and refreshes tickets after every turn. Errors with saved ticket changes are not offered as a retry. A transport failure may have saved work: check requests before resubmitting. Repair approval/rejection remains on the request detail screen. Further chat visual design is intentionally separate.
 
 ## Temporary scripted demo
 
-Without a configured model, choose **New request → Try scripted demo**. Enter an issue (at least three characters), then a location (2–200 characters). Scripted replies call the real coordinator and SQLite ticket tools: the resulting request is actually saved for maintenance review. Follow the saved-request link to track it. Use **New chat** for each issue; **Exit demo** returns to live assistant availability checks. No API key or provider calls are used.
+Without a configured model, choose **New request → Try scripted demo**. Enter an issue (at least three characters), then a location (2–200 characters). Scripted replies call the real coordinator and SQLite ticket tools: the resulting request is actually saved for maintenance review. Follow the saved-request link to track it. Use **New request** for each issue; **Exit demo** returns to live assistant availability checks. No API key or provider calls are used.
 
-The demo is basic intake, not natural-language AI or duplicate matching. Existing live-AI duplicate checks and safety handling remain in the coordinator. Chats are held in memory, while saved tickets survive a restart. The existing demo reset clears demo conversations too.
+The demo is basic intake, not natural-language AI or duplicate matching. Existing live-AI duplicate checks and safety handling remain in the coordinator. Demo chats and their continuation state are saved in SQLite separately from live chats and survive restarts. The demo reset clears both conversation histories.
 
 The existing message endpoint accepts optional `demo: true` to select the isolated demo conversation store and `DemoModel`. Omitting it preserves live-model behavior. To remove this temporary mode later, remove that selector/store, the demo provider and test, the shared flag, and the UI demo controls.
