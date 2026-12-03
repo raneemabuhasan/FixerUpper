@@ -88,6 +88,35 @@ describe('rating a repair', () => {
     expect(res.body.error.code).toBe('INVALID_INPUT');
   });
 
+  it('removes the written feedback when an edit leaves it blank', async () => {
+    await resolve();
+    await rate('mina', 'RES-101', { stars: 3, feedback: 'Okay.' });
+    const res = await rate('mina', 'RES-101', { stars: 3, feedback: '' });
+    expect(res.body.rating).toMatchObject({ stars: 3, feedback: null });
+    expect((await summary()).recent[0].feedback).toBeNull();
+  });
+
+  it('returns 404 for a request or resident that does not exist, and 400 for a malformed body', async () => {
+    expect((await rate('mina', 'RES-999', { stars: 4 })).status).toBe(404);
+    expect((await rate('nobody', 'RES-101', { stars: 4 })).status).toBe(404);
+    const bad = await request(app).post('/api/residents/mina/tickets/RES-101/rating').set('Content-Type', 'application/json').send('{"stars":');
+    expect(bad.status).toBe(400);
+    expect((await rate('mina', 'RES-101', [5])).status).toBe(400);
+  });
+
+  it('keeps the feedback exactly as written, including quotes and markup', async () => {
+    await resolve();
+    const text = 'He said "done" <b>twice</b> & left.';
+    expect((await rate('mina', 'RES-101', { stars: 2, feedback: text })).body.rating.feedback).toBe(text);
+  });
+
+  it('leaves the request otherwise unchanged', async () => {
+    await resolve();
+    const before = (await request(app).get('/api/residents/mina/tickets/RES-101')).body;
+    const after = (await rate('mina', 'RES-101', { stars: 5 })).body;
+    expect({ ...after, events: undefined, rating: undefined }).toEqual({ ...before, events: undefined, rating: undefined });
+  });
+
   it('starts with no rating on every request', async () => {
     const list = (await request(app).get('/api/residents/mina/tickets')).body as { rating: unknown }[];
     expect(list.length).toBeGreaterThan(0);
@@ -122,6 +151,15 @@ describe('staff ratings summary', () => {
     expect(s.recent.find((r: { ticketId: string }) => r.ticketId === 'RES-101')).toMatchObject({
       title: expect.any(String), residentName: 'Mina', residentUnit: '204', stars: 4, feedback: 'Good job.', technicianName: expect.any(String),
     });
+  });
+
+  it('is applied to an existing database that predates ratings', async () => {
+    const { migrate } = await import('../src/db/migrate.ts');
+    db.exec('DROP TABLE job_ratings');
+    db.prepare("DELETE FROM migrations WHERE name = '006_job_ratings.sql'").run();
+    expect(migrate(db)).toEqual(['006_job_ratings.sql']);
+    await resolve();
+    expect((await rate('mina', 'RES-101', { stars: 4 })).status).toBe(200);
   });
 
   it('is cleared by a demo reset', async () => {

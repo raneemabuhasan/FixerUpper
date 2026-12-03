@@ -68,12 +68,14 @@ export function StaffDashboard() {
   const refresh = useCallback(async () => {
     setLoadError('');
     try {
-      const [people, q, c, r] = await Promise.all([api.staffList(), api.staffQueues(), api.clock(), api.staffRatings()]);
+      // Ratings load on their own, so a ratings failure only hides that panel and never blocks the queues.
+      const ratingsLoad = api.staffRatings().then(setRatings, () => setRatings(null));
+      const [people, q, c] = await Promise.all([api.staffList(), api.staffQueues(), api.clock()]);
       setStaff(people);
       setQueues(q);
-      setRatings(r);
       setClock(c.clock);
       setStaffId(current => people.some(p => p.id === current) ? current : (people.find(p => p.role === 'technician') ?? people[0])?.id ?? '');
+      await ratingsLoad;
     } catch (e) {
       setLoadError(errorText(e, 'Could not load staff data.'));
     } finally {
