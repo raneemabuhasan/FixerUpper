@@ -7,6 +7,7 @@ import { isTerminal } from '../workflow/status.ts';
 import { createTicket, getResidentTicket, linkDuplicate, listTicketsForResidentView, type TicketView } from '../workflow/tickets.service.ts';
 import { recordToolOutcome, routeToManager, scheduleFollowUp, sendSimulatedFollowUp } from '../workflow/followups.service.ts';
 import type { Conversation } from './conversations.ts';
+import { addUpdate } from './residentUpdates.ts';
 import type { ToolSpec } from './model.ts';
 import { similarity, tokens } from './similarity.ts';
 
@@ -131,7 +132,33 @@ const linkConfirmedDuplicate = defineTool({
     ctx.conversation.confirmedDuplicate = null;
     ctx.conversation.pendingDuplicate = null;
     ctx.conversation.linkedTicketIds.push(ticket.id);
+    // Next, the assistant asks follow-up questions about this request.
+    ctx.conversation.followUp = { ticketId: ticket.id, turns: 0 };
     return { result: summary(ticket), explanation: `Linked the repeated report to ${ticket.id} after resident confirmation.`, ticket };
+  },
+});
+
+const addResidentUpdate = defineTool({
+  name: 'add_resident_update',
+  description:
+    "Save the resident's answer to your follow-up questions on one of their open requests, so maintenance sees it on the timeline. "
+    + 'Set gettingWorse to true only if the resident says the problem is getting worse; that also flags the request to the manager.',
+  schema: z.object({
+    ticketId,
+    update: z.string().trim().min(1).max(1000).describe("What the resident said, in their words: how long, how often, what changed"),
+    gettingWorse: z.boolean().describe('True only if the resident said it is getting worse'),
+  }),
+  run(ctx, { ticketId: id, update, gettingWorse }) {
+    const saved = addUpdate(ctx.db, ctx.residentId, id, update, gettingWorse);
+    if (ctx.conversation.followUp?.ticketId === id) ctx.conversation.followUp = null;
+    const ticket = gettingWorse
+      ? routeToManager(ctx.db, id, ctx.residentId, { reason: `Resident says it is getting worse: ${update}` }, AI_ACTOR)
+      : saved;
+    return {
+      result: { id: ticket.id, escalated: ticket.escalated },
+      explanation: gettingWorse ? `Added the resident's update to ${id} and flagged it to the manager.` : `Added the resident's update to ${id}.`,
+      ticket,
+    };
   },
 });
 
@@ -179,7 +206,7 @@ const routeToManagerTool = defineTool({
 });
 
 export const ACTION_TOOLS: AiTool[] = [
-  getResidentTickets, createTicketTool, linkConfirmedDuplicate, scheduleFollowUpTool, sendFollowUpTool, routeToManagerTool,
+  getResidentTickets, createTicketTool, linkConfirmedDuplicate, addResidentUpdate, scheduleFollowUpTool, sendFollowUpTool, routeToManagerTool,
 ] as AiTool[];
 
 export const BASELINE_TOOLS: AiTool[] = [createTicketTool] as AiTool[];
@@ -188,6 +215,7 @@ export const TOOL_NAMES = {
   getResidentTickets: getResidentTickets.name,
   createTicket: createTicketTool.name,
   linkConfirmedDuplicate: linkConfirmedDuplicate.name,
+  addResidentUpdate: addResidentUpdate.name,
   scheduleFollowUp: scheduleFollowUpTool.name,
   sendFollowUp: sendFollowUpTool.name,
   routeToManager: routeToManagerTool.name,

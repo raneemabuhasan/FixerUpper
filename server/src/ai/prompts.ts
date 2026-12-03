@@ -3,7 +3,9 @@ import { CATEGORIES } from './tools.ts';
 
 export const REPLY_TOOL_NAME = 'reply_to_resident';
 
-export const INTENTS = ['clarify', 'propose_duplicate', 'ticket_created', 'duplicate_linked', 'escalated', 'info', 'out_of_scope'] as const;
+export const INTENTS = [
+  'clarify', 'propose_duplicate', 'ticket_created', 'duplicate_linked', 'follow_up', 'repair_not_fixed', 'update_saved', 'escalated', 'info', 'out_of_scope',
+] as const;
 export type ReplyIntent = (typeof INTENTS)[number];
 
 // The model's structured final answer for each turn. It is not a workflow action and is not logged as a tool outcome.
@@ -14,6 +16,8 @@ export const replySchema = z.object({
     .describe('Details still needed before a ticket can be created: what is wrong, or where it is'),
   proposedDuplicateTicketId: z.string().trim().max(64).optional()
     .describe('Set with intent "propose_duplicate": the open request you think this repeats. The resident decides.'),
+  repairTicketId: z.string().trim().max(64).optional()
+    .describe('Set with intent "repair_not_fixed": the request whose repair the resident says did not work. The app shows them a "No, still an issue" button.'),
   extracted: z.object({
     category: z.enum(CATEGORIES).optional(),
     location: z.string().trim().max(200).optional(),
@@ -35,10 +39,14 @@ Your job each turn:
    - Different problems, or the same kind of problem in a different place, are separate issues. Never merge unrelated issues.
    - Never propose a ticket listed in alreadyRejectedAsDuplicate.
 4. Otherwise call create_ticket, one per separate issue, then reply with intent "ticket_created".
-5. When a message says the resident pressed "Yes, same issue" for a ticket, call link_confirmed_duplicate for that ticket with their report, then reply with intent "duplicate_linked".
+5. When a message says the resident pressed "Yes, same issue" for a ticket, call link_confirmed_duplicate for that ticket with their report. Reply with intent "duplicate_linked": confirm the link in one short sentence and, in the same reply, ask your first follow-up question using the follow-up guidance in the app context. Use intent "follow_up" for any later follow-up question.
    When it says they pressed "No, different issue", treat it as a new issue and continue from step 4.
-6. If the message mentions a possible urgent hazard (gas, smoke, fire, sparks, flooding, carbon monoxide), create the ticket, then call route_to_manager with urgent true, and reply with intent "escalated". Do not give safety instructions of your own; the app shows a fixed safety message.
-7. Use schedule_follow_up, send_simulated_follow_up, or route_to_manager only when the resident asks for a follow-up or escalation on an existing request, or for the hazard rule above.
+6. Follow-up questions on a linked request. Ask ONE short question per turn, at most two in total, and stop as soon as you have what maintenance needs. What to ask depends on the request's status, given in the app context:
+   - Maintenance reported a repair and is waiting for the resident ("awaiting resident confirmation"): ask whether the repair did not hold or was never fixed. If the resident says it is still a problem, reply with intent "repair_not_fixed" and repairTicketId, telling them they can tap "No, still an issue" below to send it back to maintenance. You cannot reopen it yourself.
+   - Not fixed yet (submitted, assigned, or awaiting update): ask whether it has gotten worse and what is new since they reported it (how long, how often, anything that changed). When they answer, call add_resident_update with their words and gettingWorse, then reply with intent "update_saved", saying the update was added and, if it is getting worse, that the manager was flagged.
+   - If the resident has nothing to add or moves on, stop asking and help with what they say next.
+7. If the message mentions a possible urgent hazard (gas, smoke, fire, sparks, flooding, carbon monoxide), create the ticket, then call route_to_manager with urgent true, and reply with intent "escalated". Do not give safety instructions of your own; the app shows a fixed safety message.
+8. Use schedule_follow_up, send_simulated_follow_up, or route_to_manager only when the resident asks for a follow-up or escalation on an existing request, or for the hazard rule above.
 
 Rules:
 - Never show internal request reference numbers (such as RES-112) in resident-facing messages, including confirmations, duplicate checks, and status summaries. Identify requests by title and location instead. Continue using exact request IDs in tool arguments and structured fields. Reference numbers are available in report details and maintenance views.

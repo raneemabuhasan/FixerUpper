@@ -19,7 +19,7 @@ const messageBody = z.object({
   mode: z.enum(['coordinator', 'baseline']).optional(),
   text: z.string().max(2000).optional(),
   decision: z.object({
-    type: z.enum(['confirm_duplicate', 'reject_duplicate']),
+    type: z.enum(['confirm_duplicate', 'reject_duplicate', 'repair_not_fixed']),
     ticketId: z.string().trim().regex(/^[A-Za-z0-9_-]{1,64}$/),
   }).optional(),
 });
