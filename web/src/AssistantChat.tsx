@@ -3,7 +3,7 @@ import { submissionTime } from './timeFormatting';
 import { residentMessage } from './residentMessage';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import type { AssistantDecision, AssistantInput, AssistantPartial, AssistantTurn, SelfHelpSuggestion } from '../../shared/assistant';
+import type { ResidentChat, AssistantDecision, AssistantInput, AssistantPartial, AssistantTurn, SelfHelpSuggestion } from '../../shared/assistant';
 import { api, ApiError } from './api';
 import { SelfHelpTips } from './SelfHelpTips';
 import { mergeSelfHelp } from '../../shared/selfHelp';
@@ -26,30 +26,41 @@ function ReplyContent({ text }: { text: string }) {
   })}</div>;
 }
 
-type Props = { residentId: string; onSaved: () => Promise<void>; onBusyChange: (busy: boolean) => void; disabled: boolean };
+type Props = {
+  residentId: string;
+  initialChat?: ResidentChat | null;
+  keepConversationLayout?: boolean;
+  fixedHistory?: boolean;
+  onNewChat: () => void;
+  onConversationChange: (id: string) => void;
+  onSaved: () => Promise<void>;
+  onBusyChange: (busy: boolean) => void;
+  disabled: boolean;
+};
 
-export function AssistantChat({ residentId, onSaved, onBusyChange, disabled }: Props) {
-  const [demo, setDemo] = useState(false);
+export function AssistantChat({ residentId, initialChat, keepConversationLayout = false, fixedHistory = false, onNewChat, onConversationChange, onSaved, onBusyChange, disabled }: Props) {
+  const [demo, setDemo] = useState(initialChat?.demo ?? false);
   const [available, setAvailable] = useState<boolean | null>(null);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [messages, setMessages] = useState<ChatMessage[]>(initialChat?.messages ?? []);
   const [savedTickets, setSavedTickets] = useState<AssistantPartial['tickets']>([]);
   const [text, setText] = useState('');
-  const [conversationId, setConversationId] = useState<string>();
-  const [pending, setPending] = useState<AssistantTurn['proposedDuplicate']>(null);
-  const [safety, setSafety] = useState<string | null>(null);
+  const [conversationId, setConversationId] = useState<string | undefined>(initialChat?.id);
+  const [pending, setPending] = useState<AssistantTurn['proposedDuplicate']>(initialChat?.proposedDuplicate ?? null);
+  const [safety, setSafety] = useState<string | null>(initialChat?.safetyNotice ?? null);
   const [outcomes, setOutcomes] = useState<AssistantPartial['toolCalls']>([]);
-  const [guides, setGuides] = useState<SelfHelpSuggestion[]>([]);
+  const [guides, setGuides] = useState<SelfHelpSuggestion[]>(initialChat?.selfHelp ?? []);
   const [tipsEnabled, setTipsEnabled] = useState<boolean | null>(null);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(initialChat?.interrupted ? 'A previous reply was interrupted. Check My requests before sending another message.' : '');
   const [retry, setRetry] = useState<AssistantInput | null>(null);
   const [busy, setBusy] = useState(false);
   const composer = useRef<HTMLTextAreaElement>(null);
+  const conversationLayout = messages.length > 0 || keepConversationLayout;
   useLayoutEffect(() => {
     const field = composer.current;
     if (!field) return;
     field.style.height = 'auto';
-    if (messages.length) field.style.height = `${Math.min(field.scrollHeight, 160)}px`;
-  }, [text, messages.length]);
+    if (conversationLayout) field.style.height = `${Math.min(field.scrollHeight, 160)}px`;
+  }, [text, conversationLayout]);
   const active = useRef(false);
   const locked = useRef(false);
   const statusVersion = useRef(0);
@@ -87,14 +98,20 @@ export function AssistantChat({ residentId, onSaved, onBusyChange, disabled }: P
         setGuides([]);
       }
       setConversationId(partial.conversationId);
+      onConversationChange(partial.conversationId);
     }
-    if (partial.tickets?.length) setSavedTickets(partial.tickets);
+    if (partial.tickets?.length) setSavedTickets(previous => {
+      const updated = new Map(previous.map(ticket => [ticket.id, ticket]));
+      for (const ticket of partial.tickets!) updated.set(ticket.id, ticket);
+      return [...updated.values()];
+    });
     if (partial.safetyNotice !== undefined) setSafety(partial.safetyNotice);
     setOutcomes(partial.toolCalls ?? []);
   }
 
   async function send(input: AssistantInput, isRetry = false) {
     if (locked.current || disabled) return;
+    input = { ...input, requestId: input.requestId ?? crypto.randomUUID() };
     locked.current = true;
     setBusy(true);
     onBusyChange(true);
@@ -123,7 +140,7 @@ export function AssistantChat({ residentId, onSaved, onBusyChange, disabled }: P
       const partial = e instanceof ApiError ? e.partial : {};
       absorb(partial);
       setError(e instanceof ApiError ? e.message : 'The connection failed before we could confirm the result. Check your requests before submitting again.');
-      const saved = (partial.tickets?.length ?? 0) > 0;
+      const saved = (partial.tickets?.length ?? 0) > 0 || (partial.toolCalls ?? []).some(call => call.success && call.name !== 'get_resident_tickets');
       const decisionInvalid = e instanceof ApiError && e.code === 'INVALID_DECISION';
       if (decisionInvalid) setPending(null);
       // The server needs a known conversation to deduplicate retries after a lost response.
@@ -147,19 +164,28 @@ export function AssistantChat({ residentId, onSaved, onBusyChange, disabled }: P
     checkAvailability();
   }
 
-  return <section className={`assistant-chat ${messages.length ? 'has-messages' : 'is-empty'}`} aria-labelledby="assistant-heading">
+  const selfHelp = <>
+    {!safety && tipsEnabled !== false && guides.length > 0 && <SelfHelpTips key={conversationId ?? 'new'} residentId={residentId}
+      guides={guides} disabled={disabled || busy} onSaved={onSaved} onTurnOff={turnTipsOff} />}
+    {tipsEnabled === false && <p className="muted self-help-off">
+      While-you-wait tips are off. <button type="button" className="link-button" disabled={busy} onClick={turnTipsOn}>Turn them back on</button>
+    </p>}
+  </>;
+
+  return <section className={`assistant-chat ${conversationLayout ? 'has-messages' : 'is-empty'}`} aria-labelledby="assistant-heading">
     <div className="card-heading">
-      <h1 id="assistant-heading">{messages.length ? 'Maintenance assistant' : 'What needs attention?'}</h1>
-      {messages.length > 0 && <button type="button" className="chat-new-request" disabled={busy || disabled} onClick={startOver}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>New request</button>}
+      <h1 id="assistant-heading">{conversationLayout ? 'Maintenance assistant' : 'What needs attention?'}</h1>
+      {conversationLayout && <button type="button" className="chat-new-request" disabled={busy || disabled} onClick={onNewChat}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>New request</button>}
     </div>
     {!demo && available === null && <p role="status">Checking assistant availability…</p>}
-    {demo && <div className="notice" role="status"><strong>Demo mode — scripted replies, no AI</strong><p>This demo asks for an issue, then its location. Tickets are really saved for maintenance review. Start a new chat for each request.</p><button disabled={busy} onClick={() => { startOver(); setDemo(false); }}>Exit demo</button></div>}
+    {demo && <div className="notice" role="status"><strong>Demo mode — scripted replies, no AI</strong><p>This demo asks for an issue, then its location. Tickets are really saved for maintenance review. Start a new request for each issue.</p><button disabled={busy} onClick={onNewChat}>Exit demo</button></div>}
     {!demo && available === false && <div className="notice">
       <p>The assistant is unavailable right now. Please try again later. Your request has not been submitted.</p>
       <button type="button" className="secondary" onClick={checkAvailability}>Check again</button>
       <button onClick={() => { startOver(); setDemo(true); }}>Try scripted demo</button>
     </div>}
-    <div className={messages.length ? 'chat-panel' : undefined}>
+    <div className={conversationLayout ? 'chat-panel' : undefined}>
+    {conversationLayout && !messages.length && <p className="chat-welcome">What needs attention? Describe the issue and where it’s happening.</p>}
     {messages.length > 0 && <MessageScroller key={`${demo}-${conversationId ?? 'new'}`} busy={busy}>
       {messages.map((message, index) => <article key={index} className={`assistant-message ${message.role} ${messages[index - 1]?.role === message.role ? 'grouped' : ''} ${messages[index + 1]?.role === message.role ? 'continues' : ''}`}>
         <strong>{message.role === 'resident' ? 'You' : 'Assistant'}</strong>
@@ -183,24 +209,22 @@ export function AssistantChat({ residentId, onSaved, onBusyChange, disabled }: P
     </details>}
     {error && <div role="alert" className="notice">
       <p>{error}</p>
-      {retry && <button type="button" disabled={busy} onClick={() => send(retry, true)}>Retry message</button>}
+      {retry && <button type="button" disabled={busy} onClick={() => send({ ...retry, requestId: crypto.randomUUID() }, true)}>Retry message</button>}
       <Link to="/app/requests">View your requests</Link>
     </div>}
+    {fixedHistory && selfHelp}
     </MessageScroller>}
     <form className="chat-composer" onSubmit={event => {
       event.preventDefault();
       if ((demo || available === true) && !busy && text.trim() && !pending) send({ text: text.trim() });
     }}>
       <label htmlFor="assistant-message">Message the assistant</label>
-      <textarea ref={composer} rows={messages.length ? 1 : 2} id="assistant-message" maxLength={2000} value={text} disabled={(!demo && available !== true) || disabled || busy || !!pending} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} onChange={event => setText(event.target.value)} placeholder={messages.length ? 'Add more details…' : 'The bathroom sink is draining slowly…'} />
+      <textarea ref={composer} rows={conversationLayout ? 1 : 2} id="assistant-message" maxLength={2000} value={text} disabled={(!demo && available !== true) || disabled || busy || !!pending} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} onChange={event => setText(event.target.value)} placeholder={messages.length ? 'Add more details…' : 'The bathroom sink is draining slowly…'} />
       <button type="submit" className="chat-send" aria-label={busy ? 'Assistant is answering' : 'Send message'} disabled={(!demo && available !== true) || disabled || busy || !!pending || !text.trim()}><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M4.3977 8.98L19.2337 4.03C19.6883 3.88 20.1207 4.31 19.9691 4.77L15.0229 19.6C14.859 20.09 14.1828 20.14 13.951 19.68L10.8281 13.43C10.7718 13.32 10.6806 13.23 10.5681 13.17L4.3214 10.05C3.8581 9.82 3.9062 9.14 4.3977 8.98Z" /></svg></button>
     </form>
     </div>
-    {!safety && tipsEnabled !== false && guides.length > 0 && <SelfHelpTips key={conversationId ?? 'new'} residentId={residentId}
-      guides={guides} disabled={disabled || busy} onSaved={onSaved} onTurnOff={turnTipsOff} />}
-    {tipsEnabled === false && <p className="muted self-help-off">
-      While-you-wait tips are off. <button type="button" className="link-button" disabled={busy} onClick={turnTipsOn}>Turn them back on</button>
-    </p>}
+    {!fixedHistory && selfHelp}
+
   </section>;
 
   async function turnTipsOff() {
