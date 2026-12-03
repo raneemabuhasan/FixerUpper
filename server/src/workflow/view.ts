@@ -1,3 +1,4 @@
+import type { JobRating } from '../../../shared/ratings.ts';
 import type { DB } from '../db/connection.ts';
 import type { TicketRecord } from '../db/tickets.ts';
 import { listEvents, type ActorType, type EventKind, type EventType } from './events.ts';
@@ -29,6 +30,8 @@ export interface TicketView {
   assigneeId: string | null;
   escalated: boolean;
   nextFollowUpAt: string | null;
+  // The resident's star rating and feedback, once they rated the finished repair.
+  rating: JobRating | null;
 }
 
 export interface StaffTicketView extends TicketView {
@@ -44,5 +47,12 @@ export function toView(db: DB, t: TicketRecord): TicketView {
       at: e.at, text: e.text, kind: e.kind, id: e.id, type: e.type, actorType: e.actorType, actorId: e.actorId,
     })),
     createdAt: t.createdAt, assigneeId: t.assigneeId, escalated: t.escalatedAt !== null, nextFollowUpAt: t.nextFollowUpAt,
+    rating: readRating(db, t.id),
   };
+}
+
+export function readRating(db: DB, ticketId: string): JobRating | null {
+  const row = db.prepare('SELECT stars, feedback, updated_at AS ratedAt FROM job_ratings WHERE ticket_id = ?')
+    .get(ticketId) as JobRating | undefined;
+  return row ? { stars: row.stars, feedback: row.feedback, ratedAt: row.ratedAt } : null;
 }

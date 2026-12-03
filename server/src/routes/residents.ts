@@ -8,6 +8,7 @@ import {
   createTicket, createTicketInput, getResidentTicket, linkDuplicate, listTicketsForResidentView, reportTextSchema, residentAction,
 } from '../workflow/tickets.service.ts';
 import { getResidentToolOutcomes } from '../workflow/followups.service.ts';
+import { rateJob } from '../workflow/ratings.service.ts';
 import { noteSchema } from '../workflow/transitions.ts';
 
 const confirmBody = z.object({ resolved: z.boolean() });
@@ -45,6 +46,12 @@ export function residentRoutes(db: DB) {
     const { residentId, id } = params(req, 'residentId', 'id');
     const { resolved } = body(req, confirmBody);
     res.json(residentAction(db, residentId, id, { type: 'resident_confirm', resolved }));
+  });
+
+  // Star rating and optional written feedback on a repair the resident confirmed fixed. Rating again replaces it.
+  r.post('/residents/:residentId/tickets/:id/rating', (req, res) => {
+    const { residentId, id } = params(req, 'residentId', 'id');
+    res.json(rateJob(db, residentId, id, req.body ?? {}));
   });
 
   r.post('/residents/:residentId/tickets/:id/link', (req, res) => {

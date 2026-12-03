@@ -12,6 +12,7 @@ function eventLabel(event: ActivityEvent) {
   if (status) return ACTIVITY_STATUS_LABELS[status];
   if (event.type === 'created') return 'Request submitted';
   if (event.type === 'duplicate_linked') return 'Report added to your request';
+  if (event.type === 'repair_rated') return 'Repair rated';
   if (event.kind === 'worker') return 'Maintenance update';
   if (event.kind === 'system') return 'Request update';
   return event.text === 'Resident confirmed the repair.' ? 'Repair confirmed' : 'Resident update';
@@ -23,6 +24,7 @@ function EventIcon({ event }: { event: ActivityEvent }) {
     : status === 'completed' ? 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM7.5 12l3 3 6-6'
       : status === 'confirmation' ? 'M20 7v5h-5M20 12a8 8 0 1 0-2.3 5.7M20 12a8 8 0 0 0-2.3-5.7'
     : event.type === 'created' ? 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8ZM14 2v6h6M8 13h8M8 17h5'
+      : event.type === 'repair_rated' ? 'm12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3l-5.5 2.9 1-6.2L3 9.6l6.2-.9Z'
       : event.type === 'duplicate_linked' ? 'M10 13a5 5 0 0 0 7 .5l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7-.5l-3 3a5 5 0 0 0 7 7l2-2'
     : event.kind === 'worker' ? 'm14 6 4 4M5 19l9-9M14 6a5 5 0 0 0 6 6L22 5l-4 2-1-4-3 3ZM3 17l4 4'
       : event.kind === 'resident' ? 'M20 21v-2a7 7 0 0 0-14 0v2M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z'
