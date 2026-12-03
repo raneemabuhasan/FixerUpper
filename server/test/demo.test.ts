@@ -34,8 +34,7 @@ test('demo endpoint works without a key and isolates residents and resets', asyn
     const first = await say('alex', { text: 'Dishwasher blocked' });
     expect(first.status).toBe(200);
     const foreign = await say('mina', { conversationId: first.body.conversationId, text: 'Kitchen' });
-    expect(foreign.body.conversationId).not.toBe(first.body.conversationId);
-    expect(foreign.body.reply.intent).toBe('clarify');
+    expect(foreign.status).toBe(404);
     const invalid = await say('alex', { conversationId: first.body.conversationId, text: 'x'.repeat(201) });
     expect(invalid.body.reply.intent).toBe('clarify');
     const saved = await say('alex', { conversationId: first.body.conversationId, text: 'Kitchen' });
@@ -44,7 +43,6 @@ test('demo endpoint works without a key and isolates residents and resets', asyn
     expect(live.status).toBe(503);
     await request(app).post('/api/demo/reset').send({});
     const reset = await say('alex', { conversationId: first.body.conversationId, text: 'Another problem' });
-    expect(reset.body.conversationId).not.toBe(first.body.conversationId);
-    expect(reset.body.reply.intent).toBe('clarify');
+    expect(reset.status).toBe(404);
   } finally { db.close(); }
 });

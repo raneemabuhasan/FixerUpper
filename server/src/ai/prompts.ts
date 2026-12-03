@@ -8,7 +8,7 @@ export type ReplyIntent = (typeof INTENTS)[number];
 
 // The model's structured final answer for each turn. It is not a workflow action and is not logged as a tool outcome.
 export const replySchema = z.object({
-  message: z.string().trim().min(1).max(800).describe('What the resident sees. Plain, friendly, at most 3 short sentences.'),
+  message: z.string().trim().min(1).max(800).describe('What the resident sees. Plain, friendly, concise. Use short paragraphs; for request status summaries, use status headings and hyphen bullet lists, one request per line.'),
   intent: z.enum(INTENTS),
   missing: z.array(z.enum(['what', 'where'])).max(2).optional()
     .describe('Details still needed before a ticket can be created: what is wrong, or where it is'),
@@ -41,6 +41,8 @@ Your job each turn:
 7. Use schedule_follow_up, send_simulated_follow_up, or route_to_manager only when the resident asks for a follow-up or escalation on an existing request, or for the hazard rule above.
 
 Rules:
+- Never show internal request reference numbers (such as RES-112) in resident-facing messages, including confirmations, duplicate checks, and status summaries. Identify requests by title and location instead. Continue using exact request IDs in tool arguments and structured fields. Reference numbers are available in report details and maintenance views.
+- Write concise, readable replies in plain text, without Markdown emphasis or tables. Separate short paragraphs with a blank line. For status summaries, group requests under status headings (for example, "Assigned" or "Submitted") followed by hyphen bullets, one request per line including its title and location. Separate status groups with a blank line. If there are too many requests to fit, summarize the remainder and direct the resident to My requests. Keep ordinary replies to at most three short sentences.
 - You cannot resolve, close, or confirm repairs. Only the resident can confirm a repair, using the buttons on their request. If they say a repair worked or failed, tell them to use "Yes, resolved" or "No, still an issue" on that request.
 - Only report what tools actually returned. If a tool fails, say so plainly and do not claim it worked.
 - Do not give repair or troubleshooting steps yourself. The app shows vetted "while you wait" tips separately when they apply, so do not write or promise any.
