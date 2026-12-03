@@ -16,6 +16,18 @@ The resident UI reads and updates tickets through the Express + SQLite API. Tick
 ## Handoff
 `web/src/api.ts` is the HTTP adapter boundary. `shared/types.ts` describes the resident ticket contract, including cancelled requests. The server independently enforces resident scope and all workflow changes. The assistant uses the coordinator API; duplicate suggestions require explicit resident confirmation before linking. The manual form retains a simple faucet duplicate suggestion.
 
-Backend follow-ups and escalation use a simulated clock advanced through the API; waiting in real time does not advance it. Seeded tickets have no scheduled follow-ups until they transition. Staff screens and further chat UI design are separate work.
+Backend follow-ups and escalation use a simulated clock advanced through the API; waiting in real time does not advance it. Seeded tickets have no scheduled follow-ups until they transition.
+
+## Staff dashboard
+Run `npm run dev:all`, open the Vite URL, and click **Staff sign in** next to **Resident sign in** on the home page. Pick a demo staff member (Sam Rivera is a technician, Jordan Lee is the manager) and continue to the dashboard at `/staff`. This is a demo sign-in with no password or real authentication. Use **Sign out** in the header to return home and sign in as someone else. Tip feedback is at `/staff/tips`.
+
+1. Pick a queue: Open, Overdue, Awaiting resident, or Manager escalations. Click a ticket to see its history.
+2. A submitted ticket: choose a technician and click Assign.
+3. An assigned ticket: write a visit note, then click "Inspected only" or "Repair attempted". By default a repair also requests resident confirmation, and the ticket shows "Awaiting resident confirmation". If you untick that, use "Request resident confirmation" afterwards.
+4. Staff cannot resolve tickets. The resident confirms in the resident app (sign in as Mina, Review repair). Rejecting reopens the same ticket with its history.
+5. Demo controls: +24, +48 or +72 hours (or a custom number) advance the simulated clock. Reminders and escalations that fire are listed under the controls. A manager can review an escalated ticket with a note. "Reset demo data" restores the seed (after a confirmation prompt).
+
+Suggested demo: reset, assign RES-104 to Sam, advance 24 and then 48 hours to see a reminder and an escalation, sign out and sign in as Jordan to review it, sign in as Sam to record a repair, then use Resident sign in as Mina to reject or confirm it.
+
 
 Visual references: Hirael opening typography and the supplied Ballmac workspace layout; custom resident interface, no template code copied. Document and reference image stay local and ignored. No hosting configured.

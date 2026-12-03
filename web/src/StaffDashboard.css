@@ -1,0 +1,82 @@
+/* Staff dashboard: reuses the resident workspace styles in style.css. Only staff-specific additions live here. */
+
+/* Header: the account menu sits at the far right. */
+.workspace header .staff-profile { margin-left: auto; }
+
+.staff-grid .requests-heading .secondary { margin: 0; padding: 9px 16px; font-size: 13px; }
+
+/* Page. */
+.staff-title { margin: 0 0 20px; font-size: clamp(26px, 3vw, 36px); }
+.staff-notice { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 16px; padding: 14px 20px; }
+.staff-notice button { margin: 0; padding: 8px 14px; font-size: 12px; }
+.workspace .staff-notice-error { background: #fdecea; color: #7a1b14; }
+.workspace[data-theme='dark'] .staff-notice-error { background: #3a2227; color: #f2c4c9; }
+
+/* Demo controls: one compact card. */
+.staff-demo { padding: 16px 22px; margin-bottom: 24px; }
+.staff-demo-row { display: flex; align-items: center; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; }
+.staff-demo h2 { margin: 0; font-size: 16px; }
+.staff-demo .muted { margin: 4px 0 0; }
+.staff-demo-buttons, .staff-demo-buttons form { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0; }
+/* Every control shares one height so the row sits on a single centerline. */
+.staff-demo-buttons button, .staff-demo-buttons input { box-sizing: border-box; height: 40px; margin: 0; font-size: 13px; line-height: 1.2; vertical-align: middle; }
+.staff-demo-buttons button { padding: 0 14px; display: inline-flex; align-items: center; justify-content: center; }
+.staff-demo-buttons input { width: 84px; padding: 0 12px; }
+.staff-demo-buttons .cancel-request { margin: 0; padding: 0 14px; }
+.staff-fired { margin-top: 14px; padding-top: 14px; border-top: 1px solid #e2e7ee; font-size: 14px; }
+.staff-fired-list { display: grid; gap: 4px; margin-top: 6px; }
+.workspace[data-theme='dark'] .staff-fired { border-top-color: #303d50; }
+
+/* Queue and ticket panels. */
+.staff-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); }
+.staff-grid .request-list { max-height: clamp(320px, 62dvh, 640px); }
+.workspace .request-detail-card.staff-detail { max-width: none; margin: 0; padding: 28px; border-radius: 22px; }
+.staff-detail .card-heading h2 { font-size: 22px; overflow-wrap: anywhere; }
+.staff-detail-sub { margin: 6px 0 0; }
+.staff-detail .request-report-meta { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.staff-detail .request-confirmation { margin-top: 24px; }
+.staff-detail .maintenance-updates { max-height: 320px; overflow-y: auto; scrollbar-width: thin; }
+
+/* Queue tabs: four segments instead of two. */
+/* The sliding pill of the two-tab control cannot follow wrapped rows, so the selected tab carries the pill itself. */
+.queue-tabs { display: flex; flex-wrap: wrap; gap: 4px; width: 100%; max-width: 100%; margin: 18px 0 8px; border-radius: 22px; }
+.queue-tabs::before { display: none; }
+.queue-tabs button { flex: 1 1 auto; min-width: 0; padding: 10px 12px; font-size: 12px; white-space: nowrap; }
+.queue-tabs button[aria-selected='true'] { background: #fff; box-shadow: 0 2px 5px #24304414; }
+.workspace[data-theme='dark'] .queue-tabs button[aria-selected='true'] { background: #293c57; }
+
+/* Queue rows are buttons styled like the resident request rows. */
+.staff-ticket { width: 100%; text-align: left; color: inherit; font-weight: 400; }
+.staff-ticket[aria-pressed='true'] { border-color: #275fe5; background: #edf3ff; }
+.workspace[data-theme='dark'] .staff-ticket[aria-pressed='true'] { border-color: #6488b9; background: #223147; }
+.badge.alert { background: #fdecea; color: #a12b32; }
+.workspace[data-theme='dark'] .badge.alert { background: #4a2a30; color: #f2b3ba; }
+
+/* Action forms. */
+.staff-actions { display: grid; gap: 20px; }
+.staff-actions > h3 { margin-bottom: 0; }
+.staff-form { display: grid; gap: 12px; }
+.staff-form label { margin: 0; }
+.staff-form textarea { min-height: 84px; }
+.staff-form select { margin-top: 8px; }
+.staff-form .muted { margin: 0; }
+.staff-check { display: flex; align-items: center; gap: 8px; font-weight: 500; }
+.staff-check input { width: auto; margin: 0; }
+.staff-form-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.staff-form-buttons button { margin: 0; font-size: 13px; padding: 10px 16px; }
+
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Small screens: panels stack, tabs become a 2 x 2 grid. */
+@media (max-width: 1000px) {
+  .staff-grid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 850px) {
+  .workspace .request-detail-card.staff-detail { padding: 22px; }
+}
+
+@media (max-width: 700px) {
+  .staff-detail .request-report-meta { grid-template-columns: 1fr; gap: 14px; }
+  .staff-detail .request-report-meta > div + div { padding: 0; border-left: 0; }
+}

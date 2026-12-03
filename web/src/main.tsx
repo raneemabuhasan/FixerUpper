@@ -17,6 +17,8 @@ import { RequestTabs } from './RequestTabs';
 import { ProfileMenu } from './ProfileMenu';
 import { Signin } from './Signin';
 import { StaffTipsPage } from './StaffTipsPage';
+import { StaffDashboard } from './StaffDashboard';
+import { StaffSignin } from './StaffSignin';
 import { ActivityTimeline } from './ActivityTimeline';
 import { getSavedTheme, ThemeToggle } from './ThemeToggle';
 import type { Theme } from './ThemeToggle';
@@ -152,7 +154,10 @@ function Landing() {
         <a href="#how" aria-current={activeSection === 'how' ? 'location' : undefined}>How it works</a>
         <a href="#about" aria-current={activeSection === 'about' ? 'location' : undefined}>About</a>
         <a href="#help" aria-current={activeSection === 'help' ? 'location' : undefined}>Help</a>
-        <Link className="button" to="/signin">Resident sign in</Link>
+        <div className="landing-signin-group">
+          <Link className="button" to="/signin">Resident sign in</Link>
+          <Link className="button" to="/staff/signin">Staff sign in</Link>
+        </div>
       </nav>
     </header>
     <section className={`hero${playHeroIntro ? '' : ' hero--still'}`}>
@@ -467,6 +472,8 @@ createRoot(document.getElementById('root')!).render(<BrowserRouter>
     <Route path="/app/requests" element={<Workspace />} />
     <Route path="/app/new" element={<Workspace />} />
     <Route path="/app/requests/:id" element={<Workspace />} />
+    <Route path="/staff/signin" element={<StaffSignin />} />
+    <Route path="/staff" element={<StaffDashboard />} />
     <Route path="/staff/tips" element={<StaffTipsPage />} />
     <Route path="*" element={<Navigate to="/" />} />
   </Routes>

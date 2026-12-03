@@ -32,6 +32,7 @@ export function StaffTipsPage() {
   return <main className="staff-tips">
     <header className="staff-tips-header">
       <Link to="/" className="brand">◈ resolve</Link>
+      <Link to="/staff" className="muted">← Staff dashboard</Link>
       <span className="staff-tips-badge">STAFF</span>
     </header>
     <section className="card" aria-labelledby="staff-tips-title">
