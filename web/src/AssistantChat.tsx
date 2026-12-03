@@ -1,3 +1,5 @@
+import { LocalTime } from './LocalTime';
+import { submissionTime } from './timeFormatting';
 import { residentMessage } from './residentMessage';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -171,6 +173,7 @@ export function AssistantChat({ residentId, onSaved, onBusyChange, disabled }: P
     {savedTickets.length > 0 && <nav className="chat-saved-requests" aria-label="Saved requests">{savedTickets.map(ticket => <Link className="chat-request-receipt" key={ticket.id} to={`/app/requests/${ticket.id}`}>
       <span className="chat-receipt-label"><span aria-hidden="true">✓</span> Request saved</span>
       <strong>{ticket.title}</strong>
+      {submissionTime(ticket) && <span className="chat-receipt-time">Submitted <LocalTime at={submissionTime(ticket)!} relative /></span>}
       <span>View request <span aria-hidden="true">→</span></span>
     </Link>)}</nav>}
     {safety && <div role="alert" className="notice assistant-safety">{safety}</div>}

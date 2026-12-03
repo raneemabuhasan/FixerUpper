@@ -2490,3 +2490,7 @@ aside span {
   max-width: 100%;
   margin-bottom: var(--landing-content-gap);
 }
+
+.chat-request-receipt .chat-receipt-time { grid-column: 1; color: #64748b; font-size: 12px; }
+.chat-request-receipt:has(.chat-receipt-time) > span:last-child { grid-row: 1 / 4; }
+.workspace[data-theme='dark'] .chat-request-receipt .chat-receipt-time { color: #a3b3c9; }

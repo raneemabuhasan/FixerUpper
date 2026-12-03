@@ -1,4 +1,5 @@
-import { LocalClock, LocalTime } from './LocalTime';
+import { submissionTime } from './timeFormatting';
+import { LocalDate, LocalTime } from './LocalTime';
 import { useState, useEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Routes, Route, Link, NavLink, useNavigate, useParams, useSearchParams, Navigate } from 'react-router-dom';
@@ -305,7 +306,7 @@ function Workspace() {
         {t.title}</h3>
       {!dashboard && <p className="ticket-report-summary"><span>Reported:</span> {t.description}</p>}
       {dashboard && <p>{t.location}</p>}
-      <p className="muted">Updated <LocalTime at={t.updatedAt} relative /></p>
+      <p className="muted">Updated <LocalTime at={t.updatedAt} /></p>
     </div>
     <span className={'badge ' + (t.status === 'resolved' ? 'green' : '')}>
       {t.status}</span>
@@ -335,7 +336,7 @@ function Workspace() {
     <div className="workspace-body">
       <header>
         <div className="overview-meta workspace-date">
-          <LocalClock />
+          <LocalDate />
           <span className="unit-badge">Unit {resident.unit}</span>
         </div>
         <div className="search-field">
@@ -371,7 +372,8 @@ function Workspace() {
                   <Link className="request-back" to="/app/requests">← My requests</Link>
                   <h1>{selected.title}</h1>
                   <div className="request-detail-meta">
-                    <span>Updated <LocalTime at={selected.updatedAt} relative /></span>
+                    <span>Updated <LocalTime at={selected.updatedAt} /></span>
+                    {submissionTime(selected) && <span>Submitted <LocalTime at={submissionTime(selected)!} relative /></span>}
                   </div>
                 </div>
                 <section className="card request-detail-card" aria-label="Request progress and details">
