@@ -207,6 +207,18 @@ describe('"No, still an issue" in the chat', () => {
     expect(res.body.reply.intent).toBe('follow_up');
   });
 
+  it('still works after a turn where the AI failed', async () => {
+    const { conversationId } = await offerRepairButton();
+    const failed = await say({ conversationId, text: 'Also the cabinet under it is wet.' });
+    expect(failed.status).toBeGreaterThanOrEqual(500);
+    const chat = await request(app).get(`/api/residents/mina/chats/${conversationId}`);
+    expect(chat.body.repairCheck).toMatchObject({ ticketId: 'RES-101' });
+    model.queue([reply({ message: 'It is back with maintenance. Anything new they should know?', intent: 'follow_up' })]);
+    const pressed = await say({ conversationId, decision: { type: 'repair_not_fixed', ticketId: 'RES-101' } });
+    expect(pressed.status).toBe(200);
+    expect(await status('RES-101')).toBe('awaiting update');
+  });
+
   it('comes back when the saved chat is reopened, while the request still waits', async () => {
     const { conversationId } = await offerRepairButton();
     const chat = await request(app).get(`/api/residents/mina/chats/${conversationId}`);

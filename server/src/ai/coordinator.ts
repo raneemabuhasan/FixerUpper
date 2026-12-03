@@ -157,9 +157,9 @@ export async function runTurn(db: DB, model: ModelClient | null, store: Conversa
 
   if (!input.decision && convo.pendingDuplicate && !openTicket(db, residentId, convo.pendingDuplicate.ticketId))
     convo.pendingDuplicate = null;
-  // The "No, still an issue" button only stands until the resident's next move.
+  // The "No, still an issue" button only stands until the resident's next successful turn. It is cleared below,
+  // once the turn succeeds, so a failed AI turn doesn't leave the button showing for a check the server forgot.
   const repairCheck = convo.repairCheck;
-  convo.repairCheck = null;
   let reopened: TicketView | null = null;
 
   // Resident decisions come only from the buttons, and only for the ticket the assistant actually proposed.
@@ -332,6 +332,7 @@ export async function runTurn(db: DB, model: ModelClient | null, store: Conversa
     // Follow-up bookkeeping: offer the repair button, and stop asking once the answer is saved, a new issue is filed,
     // or after a few turns.
     const succeeded = (name: string) => state.toolCalls.some(c => c.success && c.name === name);
+    convo.repairCheck = null;
     if (reply.intent === 'repair_not_fixed' && reply.repairTicketId) {
       convo.repairCheck = reply.repairTicketId;
       convo.followUp = null;
