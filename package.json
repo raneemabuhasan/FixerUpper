@@ -9,6 +9,7 @@
     "build": "tsc --noEmit && tsc -p server && vite build",
     "test": "node --experimental-strip-types --test shared/workflow.test.ts",
     "test:server": "vitest run --dir server",
+    "test:ui": "vitest run --dir web",
     "typecheck:server": "tsc -p server",
     "db:reset": "tsx server/src/db/reset.ts",
     "ai:smoke": "tsx server/src/ai/smoke.ts",

@@ -89,9 +89,7 @@ test('cancelled duplicate errors preserve the conversation ID and never claim su
 test('resident switching and demo reset cannot reuse another resident or stale conversation', async () => {
   steps.push([reply('Hello')], [reply('Hello Alex')], [reply('New chat')]);
   const mina = await api.assistantMessage('mina', { text: 'Hello' });
-  const alex = await api.assistantMessage('alex', { conversationId: mina.conversationId, text: 'Hello' });
-  expect(alex.conversationId).not.toBe(mina.conversationId);
+  await expect(api.assistantMessage('alex', { conversationId: mina.conversationId, text: 'Hello' })).rejects.toMatchObject({ status: 404 });
   await fetch('/api/demo/reset', { method: 'POST' });
-  const reset = await api.assistantMessage('mina', { conversationId: mina.conversationId, text: 'Hello again' });
-  expect(reset.conversationId).not.toBe(mina.conversationId);
+  await expect(api.assistantMessage('mina', { conversationId: mina.conversationId, text: 'Hello again' })).rejects.toMatchObject({ status: 404 });
 });

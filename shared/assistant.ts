@@ -6,6 +6,7 @@ export interface AssistantDecision {
 }
 
 export interface AssistantInput {
+  requestId?: string;
   demo?: boolean;
   conversationId?: string;
   text?: string;
@@ -89,4 +90,22 @@ export interface AssistantTurn extends AssistantPartial {
 export interface AssistantStatus {
   available: boolean;
   model: string | null;
+}
+
+// Resident-visible chat history. Internal model context is never sent to the browser.
+export interface ResidentChatSummary {
+  id: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+  demo: boolean;
+}
+
+export interface ResidentChat extends ResidentChatSummary {
+  messages: { role: 'resident' | 'assistant'; text: string; at: string }[];
+  tickets: Ticket[];
+  proposedDuplicate: AssistantTurn['proposedDuplicate'];
+  safetyNotice: string | null;
+  selfHelp: SelfHelpSuggestion[];
+  interrupted: boolean;
 }
