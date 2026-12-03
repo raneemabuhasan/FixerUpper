@@ -1,10 +1,16 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Routes, Route, Link, NavLink, useNavigate, useParams, useSearchParams, Navigate } from 'react-router-dom';
 import { api, residents } from './api';
 import { AssistantChat } from './AssistantChat';
 import type { Ticket } from '../../shared/types';
 import './style.css';
+import { CaretSwap } from './components/ui/caret-swap';
+import { SunwashBackground } from './components/ui/sunwash-background';
+import { BarChart } from './components/ui/bar-chart';
+import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from './components/ui/accordion';
+import { Flag, RouteIcon, UserCheckCorner } from './components/StepIcons';
+import type { ChartPoint, ChartSeries } from './components/ui/chart';
 import { RequestProgress } from './RequestProgress';
 import { RequestList } from './RequestList';
 import { RequestTabs } from './RequestTabs';
@@ -15,25 +21,145 @@ import { ActivityTimeline } from './ActivityTimeline';
 import { getSavedTheme, ThemeToggle } from './ThemeToggle';
 import type { Theme } from './ThemeToggle';
 
+const heroSubtitle = 'Home maintenance, with follow-through. A little more peace of mind.';
+// Memory lasts for this document only; a reload starts a fresh introduction.
+let heroIntroShown = false;
+const stepIcons = [Flag, RouteIcon, UserCheckCorner];
+
+// Buildium's 2026 Renters' Survey: selected online portal priorities.
+// https://www.buildium.com/resource/2026-renters-report/
+const portalPriorities: ChartPoint[] = [
+  { label: 'Communication', fullLabel: 'Easy communication with their manager', renters: 36 },
+  { label: 'Everything together', fullLabel: 'Having everything in one place', renters: 36 },
+  { label: 'Request tracking', fullLabel: 'Submitting and tracking work orders', renters: 31 },
+];
+const portalSeries: ChartSeries[] = [{ key: 'renters', label: 'Renters', color: 'blue' }];
+
+function HeroSubtitle({ animate }: { animate: boolean }) {
+  const [ready, setReady] = useState(!animate);
+
+  useEffect(() => {
+    if (!animate) return;
+    const timer = setTimeout(() => setReady(true), 1100);
+    return () => clearTimeout(timer);
+  }, [animate]);
+
+  if (!animate) return <p className="hero-subtitle is-ready">{heroSubtitle}</p>;
+
+  return <CaretSwap
+    className={`hero-subtitle${ready ? ' is-ready' : ''}`}
+    fromText=""
+    toText={heroSubtitle}
+    paused={!ready}
+    duration={3200}
+    size="sm"
+  />;
+}
+
 function Landing() {
-  return (<main className="landing">
-    <header>
+  const [playHeroIntro] = useState(() => !heroIntroShown);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [activeSection, setActiveSection] = useState('');
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const landingRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    heroIntroShown = true;
+  }, []);
+
+  useEffect(() => {
+    const root = landingRef.current;
+    if (!root) return;
+    const sections = Array.from(root.querySelectorAll<HTMLElement>('section[id]'));
+    let frame = 0;
+    const updateActiveSection = () => {
+      frame = 0;
+      const headerHeight = root.querySelector('header')?.getBoundingClientRect().height ?? 0;
+      const readingLine = headerHeight + (window.innerHeight - headerHeight) * 0.25;
+      let current = '';
+      sections.forEach(section => {
+        if (section.getBoundingClientRect().top <= readingLine) current = section.id;
+      });
+      if (window.scrollY > 0 && window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2) {
+        current = sections.at(-1)?.id ?? current;
+      }
+      setActiveSection(current);
+    };
+    const scheduleUpdate = () => {
+      if (!frame) frame = window.requestAnimationFrame(updateActiveSection);
+    };
+    updateActiveSection();
+    window.addEventListener('scroll', scheduleUpdate, { passive: true });
+    window.addEventListener('resize', scheduleUpdate);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', scheduleUpdate);
+      window.removeEventListener('resize', scheduleUpdate);
+    };
+  }, []);
+
+  useEffect(() => {
+    const root = landingRef.current;
+    if (!root || typeof IntersectionObserver === 'undefined') return;
+
+    const targets = Array.from(root.querySelectorAll<HTMLElement>(
+      'section[id] > small, section[id] > h2, .steps > article, .landing-info > p, .help-accordion > [data-slot="accordion-item"], .about-copy > *, .about-chart-panel'
+    ));
+    const observer = new IntersectionObserver(entries => {
+      entries.forEach(entry => {
+        if (!entry.isIntersecting) return;
+        entry.target.classList.add('is-visible');
+        observer.unobserve(entry.target);
+      });
+    }, { threshold: 0.1 });
+
+    targets.forEach(target => {
+      const index = Array.from(target.parentElement?.children ?? []).indexOf(target);
+      target.style.setProperty('--reveal-delay', `${Math.min(index, 3) * 80}ms`);
+      target.classList.add('landing-reveal');
+      observer.observe(target);
+    });
+
+    return () => {
+      observer.disconnect();
+      targets.forEach(target => {
+        target.classList.remove('landing-reveal', 'is-visible');
+        target.style.removeProperty('--reveal-delay');
+      });
+    };
+  }, []);
+
+  return (<main ref={landingRef} className="landing">
+    <header onKeyDown={event => {
+      if (event.key === 'Escape' && menuOpen) {
+        setMenuOpen(false);
+        menuButton.current?.focus();
+      }
+    }}>
       <Link to="/" className="brand">◈ resolve</Link>
-      <nav className="landing-nav" aria-label="Main navigation">
-        <a href="#how">How it works</a>
-        <a href="#about">About</a>
-        <a href="#help">Help</a>
+      <button
+        ref={menuButton}
+        className="landing-menu-toggle"
+        type="button"
+        aria-expanded={menuOpen}
+        aria-controls="landing-navigation"
+        onClick={() => setMenuOpen(open => !open)}
+      >
+        <span aria-hidden="true">{menuOpen ? '✕' : '☰'}</span>
+        {menuOpen ? 'Close' : 'Menu'}
+      </button>
+      <nav id="landing-navigation" className={`landing-nav${menuOpen ? ' is-open' : ''}`} aria-label="Main navigation" onClick={() => setMenuOpen(false)}>
+        <a href="#how" aria-current={activeSection === 'how' ? 'location' : undefined}>How it works</a>
+        <a href="#about" aria-current={activeSection === 'about' ? 'location' : undefined}>About</a>
+        <a href="#help" aria-current={activeSection === 'help' ? 'location' : undefined}>Help</a>
         <Link className="button" to="/signin">Resident sign in</Link>
       </nav>
     </header>
-    <section className="hero">
-      <small>HOME MAINTENANCE, WITH FOLLOW-THROUGH</small>
+    <section className={`hero${playHeroIntro ? '' : ' hero--still'}`}>
       <h1>
         {['Report.', 'Track.', 'Resolve.'].map((w, i) => <span key={w} style={{ animationDelay: `${i * .45}s` }}>
           {w}</span>)}</h1>
-      <p>A little less waiting.
-        <br />
-        A lot more peace of mind.</p>
+      <HeroSubtitle animate={playHeroIntro} />
     </section>
 
     <section id="how">
@@ -42,40 +168,66 @@ function Landing() {
         <br />
         to the final “all good.”</h2>
       <div className="steps">
-        {['Report your issue', 'Track every update', 'Confirm it’s fixed'].map((s, i) => <article key={s}>
-          <small>0
-            {i + 1}</small>
-          <h3>
-            {s}</h3>
+        {['Report your issue', 'Track every update', 'Resolve your request'].map((s, i) => {
+          const StepIcon = stepIcons[i];
+          return <article key={s}>
+          <div className="step-card">
+          <div className="step-card-heading">
+            <h3>{s}</h3>
+            <StepIcon className="step-card-icon" aria-hidden="true" focusable="false" />
+          </div>
           <p>
-            {['Tell us what needs attention. We’ll help gather the details.', 'Keep your request, visit notes, and next steps in one place.', 'You decide whether the repair worked. Still broken? The case stays open.'][i]}</p>
-        </article>)}</div>
+            {['Tell us what’s happening and where it needs attention. Resolve helps gather the details so your maintenance request starts with a clear picture of the problem.', 'Follow your request from the first report through the repair. See status changes, visit notes, and next steps together, so you know where things stand.', 'Once maintenance reports the work complete, you make the final check. Confirm the repair worked, or let us know what’s still wrong so your request stays open for follow-up.'][i]}</p>
+          </div>
+        </article>;
+        })}</div>
     </section>
-    <section id="about" className="landing-info">
+    <section id="about" className="landing-info about-section" aria-labelledby="about-heading">
+      <SunwashBackground spacing={80} opacity={0.22} color="#5288ec" />
       <small>ABOUT RESOLVE</small>
-      <h2>Fixed means it works for you.</h2>
-      <p>Resolve gives residents one place to report maintenance issues, follow updates, and confirm the repair worked. Every request keeps its details, activity, and next steps together.</p>
-      <p>A worker’s completion report is the start of the final check. Your confirmation closes the request. If the issue persists, the request stays open for follow-up.</p>
+      <h2 id="about-heading">Fixed means it works for you.</h2>
+      <div className="about-layout">
+        <div className="about-copy">
+          <p>Reporting a problem should be the start of a solution. Waiting without updates, repeating the details, and wondering whether a repair is really finished can make a simple request feel like a full-time job.</p>
+          <p>Resolve gives residents one place to report an issue, follow its progress, and see what happens next. The details, visit notes, and activity stay with the request, so there’s a clear thread from the first report to the final check.</p>
+          <p>A worker’s completion report starts that final check. You confirm the repair worked before the request closes. If something’s still wrong, it stays open for follow-up.</p>
+        </div>
+        <div className="about-chart-panel">
+          <BarChart
+            data={portalPriorities}
+            series={portalSeries}
+            variant="grouped"
+            domain={[0, 100]}
+            caption="What residents want from their portal"
+            yAxisLabel="Renters who selected this feature (%)"
+            legendLabel="Share of renters"
+          />
+          <p className="about-chart-note">Selected survey responses shown. Renters could choose more than one feature.</p>
+          <p className="about-chart-source">Source: <a href="https://www.buildium.com/resource/2026-renters-report/" target="_blank" rel="noreferrer">Buildium’s 2026 Renters’ Report</a> · Survey of 1,500 U.S. renters, spring 2026.</p>
+        </div>
+      </div>
     </section>
     <section id="help" className="landing-info">
-      <small>A LITTLE HELP</small>
+      <small>HELP &amp; FAQ</small>
       <h2>Your questions, answered.</h2>
-      <details>
-        <summary>How do I report an issue?</summary>
-        <p>Sign in to the resident demo, choose New request, and describe the issue. Answer any follow-up questions, and the assistant will submit your request.</p>
-      </details>
-      <details>
-        <summary>What if the repair didn’t work?</summary>
-        <p>Open the request awaiting your confirmation and choose “No, still an issue.” It stays open, and the next step is for maintenance to review your feedback.</p>
-      </details>
-      <details>
-        <summary>Where can I track my request?</summary>
-        <p>Go to My requests in your resident workspace. Open a request to see its status, activity timeline, and what happens next.</p>
-      </details>
-      <details>
-        <summary>Is this connected to my building?</summary>
-        <p>This is a demo with sample residents and requests stored in the demo database. It does not send reports to a real maintenance team.</p>
-      </details>
+      <Accordion className="help-accordion" type="single" collapsible appearance="faq">
+        <AccordionItem value="report">
+          <AccordionTrigger><span className="v-acc__summary">How do I report an issue?</span></AccordionTrigger>
+          <AccordionContent><div className="v-acc__detail"><p>Sign in to the resident demo, choose New request, and describe the issue. Answer any follow-up questions, and the assistant will submit your request.</p></div></AccordionContent>
+        </AccordionItem>
+        <AccordionItem value="repair">
+          <AccordionTrigger><span className="v-acc__summary">What if the repair didn’t work?</span></AccordionTrigger>
+          <AccordionContent><div className="v-acc__detail"><p>Open the request awaiting your confirmation and choose “No, still an issue.” It stays open, and the next step is for maintenance to review your feedback.</p></div></AccordionContent>
+        </AccordionItem>
+        <AccordionItem value="track">
+          <AccordionTrigger><span className="v-acc__summary">Where can I track my request?</span></AccordionTrigger>
+          <AccordionContent><div className="v-acc__detail"><p>Go to My requests in your resident workspace. Open a request to see its status, activity timeline, and what happens next.</p></div></AccordionContent>
+        </AccordionItem>
+        <AccordionItem value="demo">
+          <AccordionTrigger><span className="v-acc__summary">Is this connected to my building?</span></AccordionTrigger>
+          <AccordionContent><div className="v-acc__detail"><p>This is a demo with sample residents and requests stored in the demo database. It does not send reports to a real maintenance team.</p></div></AccordionContent>
+        </AccordionItem>
+      </Accordion>
     </section>
   </main>);
 }
