@@ -1,6 +1,6 @@
 import type { Status } from '../../shared/types';
 
-const steps = ['Submitted', 'Accepted', 'In progress', 'Completed'];
+const steps = ['Submitted', 'Accepted', 'In progress', 'Resolved'];
 const stages: Record<Exclude<Status, 'cancelled'>, number> = {
   submitted: 0,
   assigned: 1,
