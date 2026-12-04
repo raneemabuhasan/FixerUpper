@@ -1,3 +1,4 @@
+import { SignInMenu } from './SignInMenu';
 import { submissionTime } from './timeFormatting';
 import { LocalDate, LocalTime } from './LocalTime';
 import { useState, useEffect, useRef } from 'react';
@@ -153,14 +154,11 @@ function Landing() {
         <span aria-hidden="true">{menuOpen ? '✕' : '☰'}</span>
         {menuOpen ? 'Close' : 'Menu'}
       </button>
-      <nav id="landing-navigation" className={`landing-nav${menuOpen ? ' is-open' : ''}`} aria-label="Main navigation" onClick={() => setMenuOpen(false)}>
+      <nav id="landing-navigation" className={`landing-nav${menuOpen ? ' is-open' : ''}`} aria-label="Main navigation" onClick={event => { if ((event.target as Element).closest('a')) setMenuOpen(false); }}>
         <a href="#how" aria-current={activeSection === 'how' ? 'location' : undefined}>How it works</a>
         <a href="#about" aria-current={activeSection === 'about' ? 'location' : undefined}>About</a>
         <a href="#help" aria-current={activeSection === 'help' ? 'location' : undefined}>Help</a>
-        <div className="landing-signin-group">
-          <Link className="button" to="/signin">Resident sign in</Link>
-          <Link className="button" to="/staff/signin">Staff sign in</Link>
-        </div>
+        <SignInMenu />
       </nav>
     </header>
     <section className={`hero${playHeroIntro ? '' : ' hero--still'}`}>

@@ -2499,27 +2499,22 @@ aside span {
   margin-bottom: var(--landing-content-gap);
 }
 
-/* Landing: Resident and Staff sign-in buttons stay together as one row. */
-.landing-signin-group {
-  display: flex;
-  gap: 12px;
-}
-
-.landing-signin-group .button {
-  text-align: center;
-  white-space: nowrap;
-}
-
-@media(max-width:850px) {
-  .landing-signin-group {
-    margin-top: 8px;
-  }
-
-  .landing-signin-group .button {
-    flex: 1 1 0;
-    margin-top: 0;
-    padding-inline: 12px;
-  }
+/* One sign-in entry point with resident and maintenance destinations. */
+.landing-signin { position: relative; }
+.landing-signin-trigger { display: inline-flex; align-items: center; justify-content: center; gap: 10px; white-space: nowrap; }
+.landing-signin-trigger svg { transition: transform .18s ease; }
+.landing-signin-trigger[aria-expanded='true'] svg { transform: rotate(180deg); }
+.landing-signin-menu { position: absolute; top: calc(100% + 10px); right: 0; width: 320px; max-width: calc(100vw - 44px); padding: 6px; border: 1px solid #354153; border-radius: 14px; background: #161e2a; box-shadow: 0 16px 40px #0005; z-index: 30; }
+.landing-nav .landing-signin-option { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 9px; color: #e6edf7; text-decoration: none; }
+.landing-signin-option:hover, .landing-signin-option:focus-visible { background: #25344b; outline-offset: -2px; }
+.landing-signin-icon { display: grid; place-items: center; flex-shrink: 0; width: 38px; height: 38px; border: 1px solid #3b4d68; border-radius: 10px; background: #23324a; color: #adc9f0; }
+.landing-signin-copy { display: grid; gap: 5px; min-width: 0; }
+.landing-signin-copy strong { font-size: 14px; font-weight: 600; }
+.landing-signin-copy > span { font-size: 12px; line-height: 1.4; font-weight: 400; color: #a8b5c8; }
+@media (max-width: 850px) {
+  .landing-signin { margin-top: 8px; }
+  .landing-nav .landing-signin-trigger { width: 100%; margin-top: 0; }
+  .landing-signin-menu { position: static; width: 100%; max-width: 100%; margin-top: 8px; box-shadow: none; }
 }
 
 /* Chat history lives in the main navigation, leaving intake centered on the page. */
