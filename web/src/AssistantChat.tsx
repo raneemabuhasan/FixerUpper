@@ -1,3 +1,4 @@
+import { VisitPreferenceCard } from './VisitPreference';
 import { LocalTime } from './LocalTime';
 import { submissionTime } from './timeFormatting';
 import { residentMessage } from './residentMessage';
@@ -8,7 +9,7 @@ import { api, ApiError } from './api';
 import { SelfHelpTips } from './SelfHelpTips';
 import { MessageScroller } from './MessageScroller';
 
-interface ChatMessage { role: 'resident' | 'assistant'; text: string }
+interface ChatMessage { role: 'resident' | 'assistant'; text: string; visitTicketIds?: string[] }
 
 // Render the assistant's small plain-text format without accepting HTML.
 function ReplyContent({ text }: { text: string }) {
@@ -41,6 +42,7 @@ export function AssistantChat({ residentId, initialChat, keepConversationLayout 
   const [demo, setDemo] = useState(initialChat?.demo ?? false);
   const [available, setAvailable] = useState<boolean | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>(initialChat?.messages ?? []);
+  const [visitTickets, setVisitTickets] = useState<AssistantPartial['tickets']>(initialChat?.tickets ?? []);
   const [savedTickets, setSavedTickets] = useState<AssistantPartial['tickets']>([]);
   const [text, setText] = useState('');
   const [conversationId, setConversationId] = useState<string | undefined>(initialChat?.id);
@@ -93,6 +95,7 @@ export function AssistantChat({ residentId, initialChat, keepConversationLayout 
     if (partial.conversationId) {
       if (conversationId && partial.conversationId !== conversationId) {
         setMessages([]);
+        setVisitTickets([]);
         setSavedTickets([]);
         setSafety(null);
         setPending(null);
@@ -102,6 +105,11 @@ export function AssistantChat({ residentId, initialChat, keepConversationLayout 
       setConversationId(partial.conversationId);
       onConversationChange(partial.conversationId);
     }
+    if (partial.tickets?.length) setVisitTickets(previous => {
+      const updated = new Map(previous.map(ticket => [ticket.id, ticket]));
+      for (const ticket of partial.tickets!) updated.set(ticket.id, ticket);
+      return [...updated.values()];
+    });
     if (partial.tickets?.length) setSavedTickets(previous => {
       const updated = new Map(previous.map(ticket => [ticket.id, ticket]));
       for (const ticket of partial.tickets!) updated.set(ticket.id, ticket);
@@ -136,7 +144,7 @@ export function AssistantChat({ residentId, initialChat, keepConversationLayout 
       // The server sends the full set of tips for the issue being discussed, so they replace what was shown:
       // tips for an earlier issue in this chat go away once the conversation moves on.
       setGuides(result.selfHelpSuppressed ? [] : result.selfHelp ?? []);
-      setMessages(previous => [...(restarted ? [] : previous), { role: 'assistant', text: result.reply.message }]);
+      setMessages(previous => [...(restarted ? [] : previous), { role: 'assistant', text: result.reply.message, visitTicketIds: result.tickets.map(ticket => ticket.id) }]);
       await onSaved();
     } catch (e) {
       if (!active.current) return;
@@ -162,7 +170,7 @@ export function AssistantChat({ residentId, initialChat, keepConversationLayout 
 
   function startOver() {
     if (busy) return;
-    setSavedTickets([]); setMessages([]); setConversationId(undefined); setPending(null); setRepairCheck(null);
+    setVisitTickets([]); setSavedTickets([]); setMessages([]); setConversationId(undefined); setPending(null); setRepairCheck(null);
     setSafety(null); setOutcomes([]); setError(''); setRetry(null); setText('');
     checkAvailability();
   }
@@ -193,6 +201,10 @@ export function AssistantChat({ residentId, initialChat, keepConversationLayout 
       {messages.map((message, index) => <article key={index} className={`assistant-message ${message.role} ${messages[index - 1]?.role === message.role ? 'grouped' : ''} ${messages[index + 1]?.role === message.role ? 'continues' : ''}`}>
         <strong>{message.role === 'resident' ? 'You' : 'Assistant'}</strong>
         {message.role === 'assistant' ? <ReplyContent text={message.text} /> : <p>{message.text}</p>}
+        {message.role === 'assistant' && !safety && visitTickets.filter(ticket => {
+          const anchored = messages.findIndex(item => item.role === 'assistant' && item.visitTicketIds?.includes(ticket.id));
+          return index === (anchored >= 0 ? anchored : messages.length - 1 - [...messages].reverse().findIndex(item => item.role === 'assistant'));
+        }).map(ticket => <VisitPreferenceCard key={ticket.id} inline ticket={ticket} residentId={residentId} disabled={disabled || busy} onSaved={onSaved} />)}
       </article>)}
     {pending && <div className="notice">
       <p>Is this the same issue as <strong>{pending.title}</strong> ({pending.location})?</p>

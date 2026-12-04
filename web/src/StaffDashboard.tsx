@@ -1,3 +1,4 @@
+import { VisitPreferenceDetails } from './VisitPreference';
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
@@ -282,6 +283,8 @@ export function StaffDashboard() {
                   <div><dt>Location</dt><dd>{selected.location}</dd></div>
                   <div><dt>Assigned to</dt><dd>{assigneeName(selected.assigneeId)}</dd></div>
                 </dl>
+                {selected.visitPriority === 'asap' && <p className="visit-priority-notice">ASAP — prompt maintenance review needed</p>}
+                {selected.visitPreference && <VisitPreferenceDetails preference={selected.visitPreference} />}
                 <p className="muted">Next action: {selected.nextAction}.{selected.nextFollowUpAt ? ` Next follow-up: ${formatTime(selected.nextFollowUpAt)}.` : ''}</p>
               </section>
 

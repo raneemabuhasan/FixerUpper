@@ -13,7 +13,7 @@ function render(events: ActivityEvent[]) {
 const event = (type: string, kind: ActivityEvent['kind'], text: string, at = '2026-12-03T12:00:00Z'): ActivityEvent => ({ type, kind, text, at });
 
 test('new requests use the hammer and maintenance updates use the hard hat', () => {
-  const html = render([event('created', 'resident', 'Submitted'), event('worker_update', 'worker', 'Maintenance note')]);
+  const html = render([event('created', 'resident', 'Submitted'), event('repair_attempted', 'worker', 'Maintenance note')]);
   expect(html).toContain('activity-icon-hammer');
   expect(html).toContain('activity-icon-hard-hat');
 });
@@ -41,4 +41,27 @@ test('repeated reports do not push the original request out of the latest activi
     event('duplicate_linked', 'resident', `Repeated report ${index}`, `2026-12-03T13:0${index}:00Z`))]);
   expect(html).toContain('Original request');
   expect(html).not.toContain('Repeated report');
+});
+
+test('ratings, preferences and internal notes stay in request history without displacing resolution', () => {
+  const events = [event('resident_confirmed', 'resident', 'Repair confirmed'),
+    ...['repair_rated', 'visit_preference_saved', 'resident_update', 'follow_up_sent', 'escalated', 'reopened', 'unknown_event'].map((type, index) =>
+      event(type, index % 2 ? 'worker' : 'resident', `Hidden ${type}`, '2026-12-03T14:00:00Z'))];
+  const before = JSON.stringify(events);
+  const html = render(events);
+  expect(html).toContain('Resolved');
+  expect(html).toContain('Repair confirmed');
+  expect(html).not.toContain('Hidden');
+  expect(html).toContain('<details');
+  expect(html).toContain('Open request');
+  expect(html).toContain('/app/requests/RES-1');
+  expect(JSON.stringify(events)).toBe(before);
+});
+
+test('only explicit progress milestones qualify regardless of who recorded them', () => {
+  for (const type of ['created', 'assigned', 'inspected', 'repair_attempted', 'confirmation_requested', 'resident_confirmed', 'resident_rejected', 'cancelled']) {
+    expect(render([event(type, 'system', `Milestone ${type}`)])).toContain(`Milestone ${type}`);
+  }
+  expect(render([event('resident_rejected', 'resident', 'Still broken')])).toContain('Issue still unresolved');
+  expect(render([event('repair_rated', 'resident', '5 stars')])).toContain('No activity yet.');
 });

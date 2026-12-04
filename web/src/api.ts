@@ -1,3 +1,4 @@
+import type { VisitOptions, VisitPreference, VisitWindow } from '../../shared/visits';
 import type { ReportingConversation, Ticket } from '../../shared/types';
 import type { JobRatingInput, RatingSummary } from '../../shared/ratings';
 import type {
@@ -71,6 +72,12 @@ function ticketsPath(residentId: string, id?: string): string {
 }
 
 export const api = {
+  visitOptions(residentId: string, ticketId: string, timeZone: string) {
+    return request<VisitOptions>(`${ticketsPath(residentId, ticketId)}/visit-options?timeZone=${encodeURIComponent(timeZone)}`);
+  },
+  saveVisitPreference(residentId: string, ticketId: string, preference: { date: string; window: VisitWindow; timeZone: string }) {
+    return request<VisitPreference>(`${ticketsPath(residentId, ticketId)}/visit-preference`, preference);
+  },
   chats(residentId: string) {
     return request<ResidentChatSummary[]>(`/residents/${encodeURIComponent(residentId)}/chats`);
   },

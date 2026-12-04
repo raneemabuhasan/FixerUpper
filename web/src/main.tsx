@@ -1,3 +1,4 @@
+import { VisitPreferenceCard, VisitPreferenceDetails } from './VisitPreference';
 import { SignInMenu } from './SignInMenu';
 import { submissionTime } from './timeFormatting';
 import { LocalDate, LocalTime } from './LocalTime';
@@ -372,6 +373,8 @@ function Workspace() {
                 </div>
                 <section className="card request-detail-card" aria-label="Request progress and details">
                   <RequestProgress status={selected.status} />
+                  {selected.visitPreference && ['resolved', 'cancelled', 'awaiting resident confirmation'].includes(selected.status) && <VisitPreferenceDetails preference={selected.visitPreference} />}
+                  <VisitPreferenceCard key={selected.id} ticket={selected} residentId={residentId!} disabled={busy} onSaved={load} />
                   <section className="request-detail-section">
                     <h3>Report details</h3>
                     <div className="request-report-description">

@@ -1,3 +1,4 @@
+import type { VisitPreference } from './visits.ts';
 import type { JobRating } from './ratings.ts';
 
 export type Status = 'submitted' | 'assigned' | 'awaiting update' | 'awaiting resident confirmation' | 'resolved' | 'cancelled';
@@ -29,6 +30,8 @@ export interface Ticket {
   events: ActivityEvent[];
   // Dev 3: set once the resident rated the finished repair.
   rating?: JobRating | null;
+  visitPreference?: VisitPreference | null;
+  visitPriority?: 'routine' | 'asap';
 }
 
 export interface Message {
