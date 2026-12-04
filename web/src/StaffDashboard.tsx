@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Link, Navigate, NavLink, useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
 import { api } from './api';
 import type { ClockAdvanceResult, StaffMember, StaffQueues, StaffTicket } from './api';
 import type { RatingSummary } from '../../shared/ratings';
+import { SidebarIcon } from './ResidentSidebar';
+import { StaffSidebar } from './StaffSidebar';
 import { StaffProfileMenu } from './StaffProfileMenu';
 import { StaffRatings } from './StaffRatings';
 import { RequestList } from './RequestList';
-import { getSavedTheme, ThemeToggle } from './ThemeToggle';
+import { getSavedTheme } from './ThemeToggle';
 import type { Theme } from './ThemeToggle';
 import './StaffDashboard.css';
 
@@ -59,6 +61,15 @@ export function StaffDashboard() {
   const [reviewNote, setReviewNote] = useState('');
   const [askResident, setAskResident] = useState(true);
   const [customHours, setCustomHours] = useState('');
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [isMobileNav, setIsMobileNav] = useState(() => window.matchMedia('(max-width: 850px)').matches);
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 850px)');
+    const update = () => { setIsMobileNav(media.matches); if (!media.matches) setMobileNavOpen(false); };
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
 
   function changeTheme(next: Theme) {
     setTheme(next);
@@ -174,23 +185,11 @@ export function StaffDashboard() {
   // Demo sign-in: staff must pick a staff member on the staff sign-in page first.
   if (!savedStaffId()) return <Navigate to="/staff/signin" replace />;
 
-  return <div className="workspace staff-workspace" data-theme={theme}>
-    <aside>
-      <Link to="/staff" className="logo" aria-label="Staff dashboard">◈</Link>
-      <NavLink to="/staff" end>
-        <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-          <path d="M13 5h9m-9 7h9m-9 7h9M2 17.286 3.875 19S6.164 15.8 8 15m-3.12-5h.24c1.008 0 1.512 0 1.897-.196a1.8 1.8 0 0 0 .787-.787C8 8.632 8 8.128 8 7.12v-.24c0-1.008 0-1.512-.196-1.897a1.8 1.8 0 0 0-.787-.787C6.632 4 6.128 4 5.12 4h-.24c-1.008 0-1.512 0-1.897.196a1.8 1.8 0 0 0-.787.787C2 5.368 2 5.872 2 6.88v.24c0 1.008 0 1.512.196 1.897a1.8 1.8 0 0 0 .787.787C3.368 10 3.872 10 4.88 10" />
-        </svg>
-        <span>Queues</span>
-      </NavLink>
-      <div className="sidebar-bottom">
-        <ThemeToggle theme={theme} onChange={changeTheme} />
-        STAFF
-        <br />
-        WORKSPACE</div>
-    </aside>
+  return <div className={`workspace staff-workspace${sidebarOpen ? ' sidebar-open' : ' sidebar-collapsed'}`} data-theme={theme}>
+    <StaffSidebar open={sidebarOpen} mobileOpen={mobileNavOpen} onCollapse={() => setSidebarOpen(false)} onMobileClose={() => setMobileNavOpen(false)} theme={theme} onThemeChange={changeTheme} />
     <div className="workspace-body">
       <header>
+        {(isMobileNav || !sidebarOpen) && <button type="button" className="resident-nav-toggle" aria-label="Toggle navigation" aria-expanded={isMobileNav ? mobileNavOpen : sidebarOpen} aria-controls={isMobileNav ? 'staff-mobile-navigation' : 'staff-navigation'} onClick={() => isMobileNav ? setMobileNavOpen(true) : setSidebarOpen(true)}><SidebarIcon /></button>}
         <div className="overview-meta workspace-date">
           <time dateTime={new Date().toLocaleDateString('en-CA')}>
             {new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}
