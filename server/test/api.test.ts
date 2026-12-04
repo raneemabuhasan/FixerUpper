@@ -52,7 +52,7 @@ describe('shape', () => {
     expectSharedTicketShape(res.body);
     expect(Object.keys(res.body).sort()).toEqual([
       'assigneeId', 'category', 'createdAt', 'description', 'escalated', 'events', 'id', 'location',
-      'nextAction', 'nextFollowUpAt', 'rating', 'residentId', 'status', 'title', 'updatedAt',
+      'nextAction', 'nextFollowUpAt', 'rating', 'residentId', 'status', 'title', 'updatedAt', 'visitPreference', 'visitPriority',
     ]);
     expect(Object.keys(res.body.events[0]).sort()).toEqual(['actorId', 'actorType', 'at', 'id', 'kind', 'text', 'type']);
   });

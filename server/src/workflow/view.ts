@@ -1,3 +1,5 @@
+import { readVisitPreference, visitPriority } from './visits.service.ts';
+import type { VisitPreference } from '../../../shared/visits.ts';
 import type { JobRating } from '../../../shared/ratings.ts';
 import type { DB } from '../db/connection.ts';
 import type { TicketRecord } from '../db/tickets.ts';
@@ -32,6 +34,8 @@ export interface TicketView {
   nextFollowUpAt: string | null;
   // The resident's star rating and feedback, once they rated the finished repair.
   rating: JobRating | null;
+  visitPreference: VisitPreference | null;
+  visitPriority: 'routine' | 'asap';
 }
 
 export interface StaffTicketView extends TicketView {
@@ -48,6 +52,8 @@ export function toView(db: DB, t: TicketRecord): TicketView {
     })),
     createdAt: t.createdAt, assigneeId: t.assigneeId, escalated: t.escalatedAt !== null, nextFollowUpAt: t.nextFollowUpAt,
     rating: readRating(db, t.id),
+    visitPreference: readVisitPreference(db, t.id),
+    visitPriority: visitPriority(db, t.id, t.description),
   };
 }
 

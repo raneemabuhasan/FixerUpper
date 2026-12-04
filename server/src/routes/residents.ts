@@ -1,3 +1,4 @@
+import { getVisitOptions, saveVisitPreference } from '../workflow/visits.service.ts';
 import { getReportingHistory } from '../ai/reportingHistory.ts';
 import { Router } from 'express';
 import { z } from 'zod';
@@ -17,6 +18,15 @@ const cancelBody = z.object({ reason: noteSchema.optional() });
 
 export function residentRoutes(db: DB) {
   const r = Router();
+
+  r.get('/residents/:residentId/tickets/:id/visit-options', (req, res) => {
+    const { residentId, id } = params(req, 'residentId', 'id');
+    res.json(getVisitOptions(db, residentId, id, req.query.timeZone));
+  });
+  r.post('/residents/:residentId/tickets/:id/visit-preference', (req, res) => {
+    const { residentId, id } = params(req, 'residentId', 'id');
+    res.json(saveVisitPreference(db, residentId, id, req.body));
+  });
 
   r.get('/residents', (_req, res) => {
     res.json(listResidents(db));

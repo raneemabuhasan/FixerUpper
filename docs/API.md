@@ -192,3 +192,14 @@ The plan's six AI tools map to these service functions. They have the same valid
 - Use `GET /staff/queues` for the dashboard and `GET /staff/:staffId/queue` for a technician's view.
 - `POST /clock/advance` returns `processed`. Show it so the demo audience can see reminders and escalations fire.
 - `POST /demo/reset` restores the seed between runs. There is no resolve route on the staff side.
+
+
+## Resident visit preferences
+
+Routine requests may optionally save a preferred date and window after submission. This does not book an appointment, grant entry permission, or change ticket status. Maintenance confirms the visit separately. Requests classified ASAP (hazards or loss of heat/hot water) bypass the calendar and reject scheduling preferences.
+
+- `GET /api/residents/:residentId/tickets/:id/visit-options?timeZone=America%2FNew_York` returns server time, today's date in the supplied IANA timezone, priority, and any saved preference.
+- `POST /api/residents/:residentId/tickets/:id/visit-preference` accepts `{ "date": "2026-12-04", "window": "afternoon", "timeZone": "America/New_York" }`. Only Monday–Friday windows that have not ended are accepted: morning 9 AM–12 PM, afternoon 12–5 PM. Date-only values are not converted to UTC dates. The timezone is saved with the preference for maintenance.
+- Ticket responses include `visitPreference` (nullable date/window/timezone/savedAt) and `visitPriority` (`routine` or `asap`). Staff views include the same fields. Cancelled, resolved, and awaiting-confirmation requests cannot change preferences. Repeated saves of the same preference do not add duplicate events.
+
+The UI starts on today in the browser timezone when a window remains, otherwise on the next working day. Cancel discards edits; Save persists them. A database migration adds the preference table on startup, without resetting existing requests.

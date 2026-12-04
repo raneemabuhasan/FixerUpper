@@ -15,6 +15,7 @@ export const EVENT_TYPES = [
   'resident_update',
   // Dev 3: the resident's star rating and feedback on a finished repair.
   'repair_rated',
+  'visit_preference_saved',
   'follow_up_scheduled',
   'follow_up_sent',
   'escalated',

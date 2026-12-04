@@ -1,3 +1,4 @@
+import { needsPromptReview } from '../workflow/visits.service.ts';
 import type { AssistantTurn, SelfHelpSuggestion } from '../../../shared/assistant.ts';
 // Runs one chat turn: resident message in, model and tool calls, one structured reply out.
 // Human decisions (duplicate yes/no) come from interface buttons and are never inferred by the model.
@@ -228,14 +229,15 @@ export async function runTurn(db: DB, model: ModelClient | null, store: Conversa
   // Run even when the provider fails after saving. Escalate each affected open
   // request, including a confirmed duplicate, without depending on model text.
   const ensureUrgentEscalations = () => {
-    if (mode !== 'coordinator' || !hazards.length) return;
+    if (mode !== 'coordinator' || (!hazards.length && !needsPromptReview(reportText))) return;
     for (const ticket of [...state.tickets.values()]) {
       const wasFiledOrLinked = state.toolCalls.some(c => c.success && c.ticketId === ticket.id
         && (c.name === TOOL_NAMES.createTicket || c.name === TOOL_NAMES.linkConfirmedDuplicate));
       const routed = state.toolCalls.some(c => c.success && c.ticketId === ticket.id
-        && c.name === TOOL_NAMES.routeToManager && (c.args as { urgent?: boolean }).urgent === true);
+        && c.name === TOOL_NAMES.routeToManager && (!hazards.length || (c.args as { urgent?: boolean }).urgent === true));
       if (wasFiledOrLinked && !isTerminal(ticket.status) && !routed)
-        runTool(state, TOOL_NAMES.routeToManager, { ticketId: ticket.id, urgent: true, reason: `Possible urgent hazard: ${hazards.join(', ')}.` });
+        runTool(state, TOOL_NAMES.routeToManager, { ticketId: ticket.id, urgent: hazards.length > 0, reason: hazards.length
+          ? `Possible urgent hazard: ${hazards.join(', ')}.` : 'Loss of heat or hot water needs prompt maintenance review.' });
     }
   };
   const safetyNotice = () => (urgentRouted() ? URGENT_HAZARD_MESSAGE : hazards.length ? HAZARD_NOT_ROUTED_MESSAGE : null);
