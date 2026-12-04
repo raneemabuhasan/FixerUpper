@@ -13,6 +13,8 @@ export const EVENT_TYPES = [
   'duplicate_linked',
   // Dev 3: a resident's follow-up detail on an existing request, saved by the assistant.
   'resident_update',
+  // Dev 3: the resident's star rating and feedback on a finished repair.
+  'repair_rated',
   'follow_up_scheduled',
   'follow_up_sent',
   'escalated',

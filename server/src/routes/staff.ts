@@ -5,6 +5,7 @@ import { listStaff } from '../db/people.ts';
 import { body, params } from '../http.ts';
 import { getQueues, getTechnicianQueue, reviewEscalation } from '../workflow/followups.service.ts';
 import { listStaffTickets, staffAction } from '../workflow/tickets.service.ts';
+import { ratingSummary } from '../workflow/ratings.service.ts';
 import { noteSchema } from '../workflow/transitions.ts';
 
 // staffId is checked against the staff table by the state machine (unknown id -> 403).
@@ -23,6 +24,11 @@ export function staffRoutes(db: DB) {
 
   r.get('/staff/tickets', (_req, res) => {
     res.json(listStaffTickets(db));
+  });
+
+  // Residents' star ratings and feedback on finished repairs: overall, per technician, and the latest reviews.
+  r.get('/staff/ratings', (_req, res) => {
+    res.json(ratingSummary(db));
   });
 
   r.get('/staff/queues', (_req, res) => {

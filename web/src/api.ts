@@ -1,4 +1,5 @@
 import type { ReportingConversation, Ticket } from '../../shared/types';
+import type { JobRatingInput, RatingSummary } from '../../shared/ratings';
 import type {
   ResidentChat, ResidentChatSummary, AssistantInput, AssistantPartial, AssistantStatus, AssistantTurn, SelfHelpFeedbackInput, SelfHelpFeedbackResult, SelfHelpPreference, SelfHelpSummary,
 } from '../../shared/assistant';
@@ -99,6 +100,13 @@ export const api = {
   },
   list(residentId: string) {
     return request<Ticket[]>(ticketsPath(residentId));
+  },
+  // Star rating and optional written feedback on a resolved request. Rating again replaces it.
+  rate(id: string, residentId: string, input: JobRatingInput) {
+    return request<Ticket>(`${ticketsPath(residentId, id)}/rating`, input);
+  },
+  staffRatings() {
+    return request<RatingSummary>('/staff/ratings');
   },
   confirm(id: string, residentId: string, yes: boolean) {
     return request<Ticket>(`${ticketsPath(residentId, id)}/confirm`, { resolved: yes });

@@ -36,7 +36,7 @@ test('live clock uses current UTC time without changing isolated demo clocks', (
 describe('migrations', () => {
   test('are tracked and only applied once', () => {
     const db = openDatabase(':memory:');
-    expect(migrate(db)).toEqual(['001_init.sql', '002_follow_ups.sql', '003_self_help.sql', '004_reporting_chats.sql', '005_resident_chat_history.sql']);
+    expect(migrate(db)).toEqual(['001_init.sql', '002_follow_ups.sql', '003_self_help.sql', '004_reporting_chats.sql', '005_resident_chat_history.sql', '006_job_ratings.sql']);
     expect(migrate(db)).toEqual([]);
   });
 

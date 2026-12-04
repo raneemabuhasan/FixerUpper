@@ -3,7 +3,9 @@ import type { FormEvent } from 'react';
 import { Link, Navigate, NavLink, useNavigate } from 'react-router-dom';
 import { api } from './api';
 import type { ClockAdvanceResult, StaffMember, StaffQueues, StaffTicket } from './api';
+import type { RatingSummary } from '../../shared/ratings';
 import { StaffProfileMenu } from './StaffProfileMenu';
+import { StaffRatings } from './StaffRatings';
 import { RequestList } from './RequestList';
 import { getSavedTheme, ThemeToggle } from './ThemeToggle';
 import type { Theme } from './ThemeToggle';
@@ -42,6 +44,7 @@ export function StaffDashboard() {
   const [staff, setStaff] = useState<StaffMember[]>([]);
   const [staffId, setStaffId] = useState(savedStaffId);
   const [queues, setQueues] = useState<StaffQueues | null>(null);
+  const [ratings, setRatings] = useState<RatingSummary | null>(null);
   const [clock, setClock] = useState('');
   const [tab, setTab] = useState<QueueKey>('open');
   const [selectedId, setSelectedId] = useState('');
@@ -65,11 +68,14 @@ export function StaffDashboard() {
   const refresh = useCallback(async () => {
     setLoadError('');
     try {
+      // Ratings load on their own, so a ratings failure only hides that panel and never blocks the queues.
+      const ratingsLoad = api.staffRatings().then(setRatings, () => setRatings(null));
       const [people, q, c] = await Promise.all([api.staffList(), api.staffQueues(), api.clock()]);
       setStaff(people);
       setQueues(q);
       setClock(c.clock);
       setStaffId(current => people.some(p => p.id === current) ? current : (people.find(p => p.role === 'technician') ?? people[0])?.id ?? '');
+      await ratingsLoad;
     } catch (e) {
       setLoadError(errorText(e, 'Could not load staff data.'));
     } finally {
@@ -335,6 +341,8 @@ export function StaffDashboard() {
             </>}
           </section>
         </div>}
+
+        {ratings && <StaffRatings summary={ratings} />}
       </main>
     </div>
   </div>;

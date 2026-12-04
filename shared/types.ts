@@ -1,3 +1,5 @@
+import type { JobRating } from './ratings.ts';
+
 export type Status = 'submitted' | 'assigned' | 'awaiting update' | 'awaiting resident confirmation' | 'resolved' | 'cancelled';
 
 export interface Resident {
@@ -25,6 +27,8 @@ export interface Ticket {
   updatedAt: string;
   nextAction: string;
   events: ActivityEvent[];
+  // Dev 3: set once the resident rated the finished repair.
+  rating?: JobRating | null;
 }
 
 export interface Message {

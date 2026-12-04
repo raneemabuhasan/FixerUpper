@@ -14,6 +14,7 @@ import { BarChart } from './components/ui/bar-chart';
 import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from './components/ui/accordion';
 import { Flag, RouteIcon, UserCheckCorner } from './components/StepIcons';
 import type { ChartPoint, ChartSeries } from './components/ui/chart';
+import { RepairRating, Stars } from './RepairRating';
 import { RequestProgress } from './RequestProgress';
 import { RequestList } from './RequestList';
 import { RequestTabs } from './RequestTabs';
@@ -322,6 +323,7 @@ function Workspace() {
       {!dashboard && <p className="ticket-report-summary"><span>Reported:</span> {t.description}</p>}
       {dashboard && <p>{t.location}</p>}
       <p className="muted">Updated <LocalTime at={t.updatedAt} /></p>
+      {t.rating && <Stars value={t.rating.stars} size="sm" />}
     </div>
     <span className={'badge ' + (t.status === 'resolved' ? 'green' : '')}>
       {t.status}</span>
@@ -391,6 +393,8 @@ function Workspace() {
                     <h3>Request closed</h3>
                     <p className="request-closure-note">{selected.events.filter(event => event.kind === 'resident').at(-1)?.text ?? 'This request was cancelled.'}</p>
                   </section>}
+                  {selected.status === 'resolved' &&
+                    <RepairRating key={selected.id} ticket={selected} residentId={residentId!} disabled={busy} onSaved={load} />}
                   {selected.status === 'awaiting resident confirmation' &&
                     <div className="notice request-confirmation">
                       <h2>Did the repair work?</h2>

@@ -25,7 +25,8 @@ Run `npm run dev:all`, open the Vite URL, and click **Staff sign in** next to **
 2. A submitted ticket: choose a technician and click Assign.
 3. An assigned ticket: write a visit note, then click "Inspected only" or "Repair attempted". By default a repair also requests resident confirmation, and the ticket shows "Awaiting resident confirmation". If you untick that, use "Request resident confirmation" afterwards.
 4. Staff cannot resolve tickets. The resident confirms in the resident app (sign in as Mina, Review repair). Rejecting reopens the same ticket with its history.
-5. Demo controls: +24, +48 or +72 hours (or a custom number) advance the simulated clock. Reminders and escalations that fire are listed under the controls. A manager can review an escalated ticket with a note. "Reset demo data" restores the seed (after a confirmation prompt).
+5. Repair ratings: after a resident confirms a repair worked, the request page asks them to rate it 1 to 5 stars and add optional written feedback (they can edit it later). The **Repair ratings** panel at the bottom of the dashboard shows the average, the star breakdown, the average per technician, and the latest feedback.
+6. Demo controls: +24, +48 or +72 hours (or a custom number) advance the simulated clock. Reminders and escalations that fire are listed under the controls. A manager can review an escalated ticket with a note. "Reset demo data" restores the seed (after a confirmation prompt).
 
 Suggested demo: reset, assign RES-104 to Sam, advance 24 and then 48 hours to see a reminder and an escalation, sign out and sign in as Jordan to review it, sign in as Sam to record a repair, then use Resident sign in as Mina to reject or confirm it.
 
