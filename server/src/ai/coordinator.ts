@@ -21,6 +21,9 @@ import {
 
 export const MAX_MODEL_CALLS = 8;
 
+// Replies that mean the assistant is taking in an issue: when one comes back without matching tips, the old tips go.
+const NEW_ISSUE_INTENTS = new Set<ReplyIntent>(['clarify', 'propose_duplicate', 'ticket_created']);
+
 const SELF_HELP_INTENTS = new Set<ReplyIntent>(['clarify', 'propose_duplicate', 'ticket_created', 'duplicate_linked', 'follow_up', 'update_saved']);
 
 // Follow-up questions about a linked request stop after this many turns, answered or not.
@@ -160,6 +163,8 @@ export async function runTurn(db: DB, model: ModelClient | null, store: Conversa
   // The "No, still an issue" button only stands until the resident's next successful turn. It is cleared below,
   // once the turn succeeds, so a failed AI turn doesn't leave the button showing for a check the server forgot.
   const repairCheck = convo.repairCheck;
+  // A follow-up on a linked request was running when this turn started: the resident's answer is about that request.
+  const followUpAtStart = convo.followUp !== null;
   let reopened: TicketView | null = null;
 
   // Resident decisions come only from the buttons, and only for the ticket the assistant actually proposed.
@@ -371,6 +376,26 @@ export async function runTurn(db: DB, model: ModelClient | null, store: Conversa
       }));
     };
 
+    // Tips follow the issue being discussed, not the whole chat: this returns the full set to show now.
+    // New matching tips replace the old ones. Old tips are dropped once the chat moves on to another issue: a request
+    // was filed or linked this turn, or the resident is describing a new issue (the assistant is asking about it and no
+    // follow-up on an existing request is in progress). Otherwise ("thanks", follow-up answers) the shown tips stay.
+    const currentSelfHelp = (): SelfHelpSuggestion[] => {
+      const fresh = selfHelpFor();
+      if (selfHelpSuppressed || mode !== 'coordinator' || !isSelfHelpEnabled(db, residentId)) return fresh;
+      const shown = (convo.presentation?.selfHelp ?? []).filter(guide => !guide.ticketId || !!openTicket(db, residentId, guide.ticketId));
+      const newIssue = !decision && !!typed && !convo.followUp && !followUpAtStart && NEW_ISSUE_INTENTS.has(reply!.intent);
+      // Same tips again while still on that request (follow-ups, "thanks"): keep the copy tied to the request, so
+      // "This fixed it" still closes it. Never for a new issue, where it could close a different request.
+      if (fresh.length) return fresh
+        .map(guide => guide.ticketId || newIssue ? guide : shown.find(g => g.id === guide.id && g.ticketId) ?? guide)
+        .filter((guide, i, all) => all.findIndex(g => g.id === guide.id && g.ticketId === guide.ticketId) === i);
+      const savedThisTurn = state.toolCalls.some(c => c.success
+        && (c.name === TOOL_NAMES.createTicket || c.name === TOOL_NAMES.linkConfirmedDuplicate));
+      if (savedThisTurn || newIssue || urgentRouted()) return [];
+      return shown;
+    };
+
     if (state.toolCalls.some(c => c.success && (c.name === TOOL_NAMES.createTicket || c.name === TOOL_NAMES.linkConfirmedDuplicate
       || c.name === TOOL_NAMES.addResidentUpdate)) || reply.intent === 'out_of_scope' || reopened) convo.reportParts = [];
 
@@ -391,7 +416,7 @@ export async function runTurn(db: DB, model: ModelClient | null, store: Conversa
       hazards,
       tickets,
       toolCalls: state.toolCalls,
-      selfHelp: selfHelpFor(),
+      selfHelp: currentSelfHelp(),
       selfHelpSuppressed,
     };
   } finally {

@@ -106,7 +106,8 @@ export function assistantRoutes(db: DB, model: ModelClient | null, store = new C
         if (input && startedId && err.code !== 'BUSY') {
           const convo = selectedStore.getOrCreate(residentId, startedId, input.mode ?? 'coordinator');
           selectedStore.save(convo, { safetyNotice: err.partial?.safetyNotice ?? convo.presentation?.safetyNotice ?? null,
-            selfHelp: [], selfHelpSuppressed: !!err.partial?.safetyNotice });
+            // A failed turn leaves the tips as they were, unless a safety notice replaced them.
+            selfHelp: err.partial?.safetyNotice ? [] : convo.presentation?.selfHelp ?? [], selfHelpSuppressed: !!err.partial?.safetyNotice });
           saveReportingTurn(db, residentId, input, { ...partial, conversationId: startedId }, err.message, true);
           finishReportingTurn(db, startedId, input.requestId!, STATUS[err.code], response);
         }

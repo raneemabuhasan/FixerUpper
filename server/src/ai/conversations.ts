@@ -81,18 +81,11 @@ export class ConversationStore {
   }
 
   save(convo: Conversation, result?: Pick<AssistantTurn, 'safetyNotice' | 'selfHelp' | 'selfHelpSuppressed'>): void {
+    // The turn's selfHelp is the full set for the issue being discussed, so it replaces what was shown before.
+    if (result) convo.presentation = { safetyNotice: result.safetyNotice, selfHelp: result.selfHelp };
     if (!this.db) return;
     const db = this.db;
     if (!db.prepare('SELECT 1 FROM reporting_chats WHERE id = ? AND resident_id = ?').get(convo.id, convo.residentId)) return;
-    if (result) {
-      const prior = result.selfHelpSuppressed ? [] : convo.presentation?.selfHelp ?? [];
-      const guides = [...prior];
-      for (const guide of result.selfHelp) {
-        const index = guides.findIndex(g => g.id === guide.id && (!g.ticketId || g.ticketId === guide.ticketId));
-        if (index < 0) guides.push(guide); else guides[index] = guide;
-      }
-      convo.presentation = { safetyNotice: result.safetyNotice, selfHelp: guides };
-    }
     transaction(db, () => {
       // Explicit allowlist excludes provider requests, action arguments, and transient approvals/locks.
       const state = { mode: convo.mode, history: convo.history, reportParts: convo.reportParts,
