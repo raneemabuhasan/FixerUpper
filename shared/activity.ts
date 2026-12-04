@@ -9,6 +9,6 @@ export function activityStatus(event: ActivityEvent): 'cancelled' | 'completed' 
 
 export const ACTIVITY_STATUS_LABELS = {
   cancelled: 'Cancelled',
-  completed: 'Completed',
+  completed: 'Resolved',
   confirmation: 'Needs your confirmation',
 };

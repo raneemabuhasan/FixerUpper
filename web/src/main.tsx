@@ -325,7 +325,7 @@ function Workspace() {
       <p className="muted">Updated <LocalTime at={t.updatedAt} /></p>
       {t.rating && <Stars value={t.rating.stars} size="sm" />}
     </div>
-    <span className={'badge ' + (t.status === 'resolved' ? 'green' : '')}>
+    <span className={'badge ' + (t.status === 'resolved' ? 'green status-resolved' : t.status === 'submitted' ? 'status-submitted' : t.status === 'cancelled' ? 'status-cancelled' : '')}>
       {t.status}</span>
   </Link>) :
     <p className="empty">{emptyMessage}</p>;
