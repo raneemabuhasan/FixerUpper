@@ -80,3 +80,12 @@
   .staff-detail .request-report-meta { grid-template-columns: 1fr; gap: 14px; }
   .staff-detail .request-report-meta > div + div { padding: 0; border-left: 0; }
 }
+/* Header: toggle, date and account menu stay on one line at every width, so nothing wraps or clips. */
+.staff-workspace .workspace-body > header { flex-wrap: nowrap; height: auto; min-height: 90px; }
+.staff-workspace .workspace-body > header .workspace-date { flex: 1 1 auto; flex-basis: auto; min-width: 0; flex-wrap: wrap; row-gap: 6px; }
+.staff-workspace .workspace-body > header .staff-profile { flex-shrink: 0; }
+@media (max-width: 480px) {
+  .staff-workspace .workspace-body > header { min-height: 72px; }
+  .staff-workspace .content { padding: 24px 16px; }
+  .staff-demo { padding: 16px; }
+}

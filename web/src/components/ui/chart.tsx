@@ -64,13 +64,12 @@ export function ChartFrame({ data, series, caption, description, yAxisLabel, leg
       <span className="resident-chart-key" style={{ background: chartColor(series[0]?.color) }} aria-hidden="true" />
       <span>{legendLabel}</span>
     </div>}
-    <table className="chart-accessible-data">
-      <caption>{caption} — percentage of renters</caption>
+    <div className="chart-accessible-data"><table aria-labelledby={`${id}-title`}>
       <thead><tr><th scope="col">Portal priority</th>{series.map(item => <th key={item.key} scope="col">{item.label}</th>)}</tr></thead>
       <tbody>{data.map(point => <tr key={point.label}>
         <th scope="row">{point.fullLabel ?? point.label}</th>
         {series.map(item => <td key={item.key}>{typeof point[item.key] === 'number' ? `${point[item.key]}%` : 'Not reported'}</td>)}
       </tr>)}</tbody>
-    </table>
+    </table></div>
   </figure>;
 }
