@@ -375,3 +375,121 @@ describe('"did the tips help?" check-in', () => {
     expect(checkIns()).toHaveLength(0);
   });
 });
+
+// Tips belong to the issue being discussed: they replace each other as the chat moves from one issue to the next.
+describe('tips follow the issue being discussed', () => {
+  const chat = async (id: string, residentId = 'alex') => (await request(app).get(`/api/residents/${residentId}/chats/${id}`)).body;
+  const keys = (guides: { id: string; ticketId: string | null }[]) => guides.map(g => `${g.id}:${g.ticketId ?? 'unlinked'}`);
+  async function fileDishwasher() {
+    model.queue(
+      [use('create_ticket', { title: 'Dishwasher not draining', category: 'Appliance', location: 'Kitchen', description: 'The kitchen dishwasher is not draining.' })],
+      [reply({ message: 'Filed it.', intent: 'ticket_created' })],
+    );
+    const res = await say({ text: 'The kitchen dishwasher is not draining.' });
+    expect(keys(res.body.selfHelp)).toEqual(['dishwasher-not-draining:RES-104']);
+    return res.body.conversationId as string;
+  }
+
+  it('drops the dishwasher tips once the chat moves on to an issue without tips, and keeps them gone', async () => {
+    const conversationId = await fileDishwasher();
+    model.queue([reply({ message: 'Which room is the closet in?', intent: 'clarify', missing: ['where'] })]);
+    const asking = await say({ conversationId, text: 'Also my closet door came off its track.' });
+    expect(asking.body.selfHelp).toEqual([]);
+    model.queue(
+      [use('create_ticket', { title: 'Closet door off its track', category: 'Carpentry', location: 'Bedroom', description: 'Closet door came off its track.' })],
+      [reply({ message: 'Filed the closet door.', intent: 'ticket_created' })],
+    );
+    const filed = await say({ conversationId, text: 'bedroom' });
+    expect(filed.body.tickets.map((t: { title: string }) => t.title)).toEqual(['Closet door off its track']);
+    expect(filed.body.selfHelp).toEqual([]);
+    expect((await chat(conversationId)).selfHelp).toEqual([]);
+  });
+
+  it('drops them when the assistant asks what a new, unclear message is about', async () => {
+    const conversationId = await fileDishwasher();
+    model.queue([reply({ message: "Sorry, I couldn't make that out. What's the problem?", intent: 'clarify', missing: ['what'] })]);
+    const res = await say({ conversationId, text: 'fmnfdehjdenb' });
+    expect(res.body.error).toBeUndefined();
+    expect(res.body.selfHelp).toEqual([]);
+  });
+
+  it('drops them when a request for another issue is filed in a single turn', async () => {
+    const conversationId = await fileDishwasher();
+    model.queue(
+      [use('create_ticket', { title: 'Closet door off its track', category: 'Carpentry', location: 'Bedroom', description: 'Closet door came off its track.' })],
+      [reply({ message: 'Filed.', intent: 'ticket_created' })],
+    );
+    const filed = await say({ conversationId, text: 'My bedroom closet door came off its track.' });
+    expect(filed.body.tickets.map((t: { title: string }) => t.title)).toEqual(['Closet door off its track']);
+    expect(filed.body.selfHelp).toEqual([]);
+  });
+
+  it('replaces them with the new issue’s tips', async () => {
+    const conversationId = await fileDishwasher();
+    model.queue([reply({ message: 'Which bathroom?', intent: 'clarify', missing: ['where'] })]);
+    const res = await say({ conversationId, text: 'The toilet keeps running too.' });
+    expect(keys(res.body.selfHelp)).toEqual(['toilet:unlinked']);
+    expect(keys((await chat(conversationId)).selfHelp)).toEqual(['toilet:unlinked']);
+  });
+
+  it('keeps them while the resident is still on that issue', async () => {
+    const conversationId = await fileDishwasher();
+    model.queue([reply({ message: 'You are welcome!', intent: 'info' })]);
+    expect(keys((await say({ conversationId, text: 'Thanks!' })).body.selfHelp)).toEqual(['dishwasher-not-draining:RES-104']);
+  });
+
+  it('shows one set of tips for a confirmed repeat, and keeps them tied to that request through follow-up answers', async () => {
+    model.queue([reply({ message: 'Is this the same issue?', intent: 'propose_duplicate', proposedDuplicateTicketId: 'RES-102' })]);
+    const proposed = await say({ text: 'My kitchen dishwasher is not draining.' }, 'mina');
+    const conversationId = proposed.body.conversationId;
+    model.queue(
+      [use('link_confirmed_duplicate', { ticketId: 'RES-102', reportText: 'My kitchen dishwasher is not draining.' })],
+      [reply({ message: 'Added it. Has it gotten worse?', intent: 'duplicate_linked' })],
+    );
+    const linked = await say({ conversationId, decision: { type: 'confirm_duplicate', ticketId: 'RES-102' } }, 'mina');
+    expect(keys(linked.body.selfHelp)).toEqual(['dishwasher-not-draining:RES-102']);
+    model.queue(
+      [use('add_resident_update', { ticketId: 'RES-102', update: 'About the same, it still will not drain.', gettingWorse: false })],
+      [reply({ message: 'Saved that for maintenance.', intent: 'update_saved' })],
+    );
+    const answered = await say({ conversationId, text: 'About the same, it still will not drain.' }, 'mina');
+    expect(keys(answered.body.selfHelp)).toEqual(['dishwasher-not-draining:RES-102']);
+  });
+
+  it('drops them when a different issue is filed in the middle of a follow-up on the repeat', async () => {
+    model.queue([reply({ message: 'Is this the same issue?', intent: 'propose_duplicate', proposedDuplicateTicketId: 'RES-102' })]);
+    const proposed = await say({ text: 'My kitchen dishwasher is not draining.' }, 'mina');
+    const conversationId = proposed.body.conversationId;
+    model.queue(
+      [use('link_confirmed_duplicate', { ticketId: 'RES-102', reportText: 'My kitchen dishwasher is not draining.' })],
+      [reply({ message: 'Added it. Has it gotten worse?', intent: 'duplicate_linked' })],
+    );
+    await say({ conversationId, decision: { type: 'confirm_duplicate', ticketId: 'RES-102' } }, 'mina');
+    model.queue(
+      [use('create_ticket', { title: 'Closet door off its track', category: 'Carpentry', location: 'Bedroom', description: 'Closet door came off its track.' })],
+      [reply({ message: 'Filed the closet door separately.', intent: 'ticket_created' })],
+    );
+    const filed = await say({ conversationId, text: 'Same as before. Separately, my bedroom closet door came off its track.' }, 'mina');
+    expect(filed.body.tickets.map((t: { title: string }) => t.title)).toEqual(['Closet door off its track']);
+    expect(filed.body.selfHelp).toEqual([]);
+  });
+
+  it('never reuses a request’s tips for a new issue of the same kind, so "This fixed it" cannot close the wrong request', async () => {
+    model.queue(
+      [use('create_ticket', { title: 'Kitchen faucet dripping', category: 'Plumbing', location: 'Kitchen', description: 'Kitchen faucet dripping.' })],
+      [reply({ message: 'Filed.', intent: 'ticket_created' })],
+    );
+    const first = await say({ text: 'The kitchen faucet is dripping.' });
+    expect(keys(first.body.selfHelp)).toEqual(['dripping-faucet:RES-104']);
+    model.queue([reply({ message: 'Is it the bathroom sink or tub faucet?', intent: 'clarify', missing: ['where'] })]);
+    const second = await say({ conversationId: first.body.conversationId, text: 'The bathroom faucet is dripping too.' });
+    expect(keys(second.body.selfHelp)).toEqual(['dripping-faucet:unlinked']);
+  });
+
+  it('keeps the tips when a turn fails', async () => {
+    const conversationId = await fileDishwasher();
+    const failed = await say({ conversationId, text: 'It is still full of water.' });
+    expect(failed.status).toBeGreaterThanOrEqual(500);
+    expect(keys((await chat(conversationId)).selfHelp)).toEqual(['dishwasher-not-draining:RES-104']);
+  });
+});

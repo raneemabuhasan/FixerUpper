@@ -6,7 +6,6 @@ import { Link } from 'react-router-dom';
 import type { ResidentChat, AssistantDecision, AssistantInput, AssistantPartial, AssistantTurn, SelfHelpSuggestion } from '../../shared/assistant';
 import { api, ApiError } from './api';
 import { SelfHelpTips } from './SelfHelpTips';
-import { mergeSelfHelp } from '../../shared/selfHelp';
 import { MessageScroller } from './MessageScroller';
 
 interface ChatMessage { role: 'resident' | 'assistant'; text: string }
@@ -134,10 +133,9 @@ export function AssistantChat({ residentId, initialChat, keepConversationLayout 
       absorb(result);
       setPending(result.proposedDuplicate);
       setRepairCheck(result.repairCheck ?? null);
-      // Each guide shows once per chat; a replaced conversation starts with none. A guide first shown while the
-      // assistant was still asking picks up the request filed for it later, so "This fixed it" can close it.
-      const fresh = result.selfHelp ?? [];
-      setGuides(previous => result.selfHelpSuppressed ? [] : mergeSelfHelp(restarted ? [] : previous, fresh));
+      // The server sends the full set of tips for the issue being discussed, so they replace what was shown:
+      // tips for an earlier issue in this chat go away once the conversation moves on.
+      setGuides(result.selfHelpSuppressed ? [] : result.selfHelp ?? []);
       setMessages(previous => [...(restarted ? [] : previous), { role: 'assistant', text: result.reply.message }]);
       await onSaved();
     } catch (e) {
